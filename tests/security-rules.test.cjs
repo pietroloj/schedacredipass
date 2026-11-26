@@ -1,5 +1,5 @@
 const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
-const {doc,setDoc,getDoc,updateDoc,collection,query,where,getDocs}=require('firebase/firestore');
+const {doc,setDoc,getDoc,updateDoc,collection,query,where,getDocs,runTransaction}=require('firebase/firestore');
 const fs=require('fs');
 const {ref,uploadBytes,getBytes,listAll}=require('firebase/storage');
 (async()=>{const env=await initializeTestEnvironment({projectId:'demo-credipass',firestore:{host:'127.0.0.1',port:8086,rules:fs.readFileSync('firestore.rules','utf8')},storage:{host:'127.0.0.1',port:9196,rules:fs.readFileSync('storage.rules','utf8')}});
@@ -10,6 +10,18 @@ await env.withSecurityRulesDisabled(async c=>{await setDoc(doc(c.firestore(),'pr
 const db=uid=>env.authenticatedContext(uid).firestore(),practice=d=>doc(d,'pratiche_mutuo','case');
 await assertFails(getDoc(practice(env.unauthenticatedContext().firestore())));
 await assertFails(getDoc(practice(db('bob'))));await assertFails(getDoc(practice(db('disabled'))));
+const consultantDb = db('alice');
+const newPractice = doc(consultantDb, 'pratiche_mutuo', 'new-practice');
+await assertFails(getDoc(doc(db('secretary'), 'pratiche_mutuo', newPractice.id)));
+await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'pratiche_mutuo', newPractice.id)));
+await assertSucceeds(runTransaction(consultantDb, async transaction => {
+  const snapshot = await transaction.get(newPractice);
+  if (snapshot.exists()) throw new Error('Expected a new practice');
+  transaction.set(newPractice, {consulente_uid: 'alice', workspace_uid: 'alice', stato_pratica: 'da_istruire'}, {merge: true});
+}));
+if (!(await getDoc(newPractice)).exists()) throw new Error('The consultant did not create the practice');
+await assertFails(getDoc(doc(db('bob'), 'pratiche_mutuo', newPractice.id)));
+
 await assertSucceeds(getDoc(practice(db('alice'))));await assertSucceeds(getDoc(practice(db('secretary'))));await assertSucceeds(getDoc(practice(db('admin'))));
 await assertSucceeds(getDocs(query(collection(db('alice'),'pratiche_mutuo'),where('consulente_uid','==','alice'))));
 await assertSucceeds(getDocs(query(collection(db('secretary'),'pratiche_mutuo'),where('consulente_uid','==','alice'))));

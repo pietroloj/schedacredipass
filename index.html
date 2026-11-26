@@ -8782,7 +8782,7 @@ async function sincronizzaSchedaConDatabase() {
         nomeCompleto(1);
 
     if (!nome) {
-        return;
+        throw new Error("Inserisci il nominativo del primo richiedente.");
     }
 
     let id =
@@ -9404,21 +9404,18 @@ async function sincronizzaSchedaConDatabase() {
             dati.rata_mutuo_stimata = rataNuovoMutuo;
         }
 
-        const existingPractice = await db.collection('pratiche_mutuo').doc(id).get();
-        if (!existingPractice.exists) dati.stato_pratica = 'da_istruire';
-        else { delete dati.consulente_uid; delete dati.workspace_uid; }
-
-        await db
-            .collection(
-                'pratiche_mutuo'
-            )
-            .doc(id)
-            .set(
-                dati,
-                {
-                    merge:true
-                }
-            );
+        const practiceRef = db.collection('pratiche_mutuo').doc(id);
+        await db.runTransaction(async transaction => {
+            const existingPractice = await transaction.get(practiceRef);
+            const payload = { ...dati };
+            if (existingPractice.exists) {
+                delete payload.consulente_uid;
+                delete payload.workspace_uid;
+            } else {
+                payload.stato_pratica = 'da_istruire';
+            }
+            transaction.set(practiceRef, payload, { merge: true });
+        });
 
         try { await saveSourceRubrica(); } catch(sourceError) { console.warn(sourceError); }
 
@@ -9512,26 +9509,12 @@ async function sincronizzaSchedaConDatabase() {
 
     }
     catch(error) {
-
-        /*
-            NON BLOCCA WHATSAPP.
-
-            IMPORTANTE:
-            il nuovo sistema del link corto NON usa
-            Firestore whatsapp_links.
-
-            Quindi anche se Firebase della scheda dovesse
-            avere un problema, WhatsApp continua a funzionare.
-        */
-
-        console.error(
-            'Errore sincronizzazione Firebase:',
-            error
-        );
-
+        console.error('Errore sincronizzazione Firebase:', error);
+        throw error;
     }
 
 }
+
 
 /* ==========================================================
    FUNZIONI NUCLEO FAMILIARE PER PDF
@@ -15984,7 +15967,12 @@ window.addEventListener(
                 'click',
                 async () => {
 
-                    await sincronizzaSchedaConDatabase();
+                    try {
+                        await sincronizzaSchedaConDatabase();
+                    } catch (error) {
+                        alert('Salvataggio della pratica non riuscito. Nessuna email inviata. ' + error.message);
+                        return;
+                    }
 
                     try {
                         compilaPDF();
@@ -16656,13 +16644,6 @@ window.addEventListener(
                 'click',
                 async () => {
 
-                    try {
-
-                        await sincronizzaSchedaConDatabase();
-
-                    }
-                    catch(e) {}
-
                     const modal =
                         document.getElementById(
                             'email-notes-modal'
@@ -16740,6 +16721,13 @@ window.addEventListener(
                 btnEmail.innerHTML =
                     '<i class="fas fa-spinner fa-spin"></i> INVIO IN CORSO...';
 
+            }
+
+            try {
+                await sincronizzaSchedaConDatabase();
+            } catch (error) {
+                alert('Salvataggio della pratica non riuscito. Nessuna email inviata. ' + error.message);
+                return;
             }
 
             const response =
