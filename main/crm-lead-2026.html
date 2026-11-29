@@ -40,10 +40,17 @@ main{display:block;width:min(1420px,94vw)}
 .review-toggle{display:inline-flex;align-items:center;gap:5px;font-size:13px}.review-toggle input{margin:0}.review-label{color:#755111;font-weight:700}
 </style>
 <header><h1>CRM Lead</h1><p>Lead Credipass · Data creazione nel 2026 · Accesso riservato</p></header>
-<main><div class="surface"><div class="top"><div><h2 id="title"></h2><p id="description"></p></div><a href="ricerca-clienti.html">Torna all’archivio</a></div>
+<main><div class="surface"><div class="top"><div><h2 id="title"></h2><p id="description"></p></div><div class="contact-actions"><button type="button" id="import-open" hidden>Importa export Credipass</button><a href="ricerca-clienti.html">Torna all’archivio</a></div></div>
 <div class="tools"><input id="search" type="search" placeholder="Cerca nome, telefono, email o collega" aria-label="Cerca lead"><select id="filter" aria-label="Filtra per stato"></select><label class="review-toggle"><input type="checkbox" id="review-only"> Da verificare <span id="review-count"></span></label></div>
 <div id="feedback" class="sr" role="status"></div><section id="recall-board" class="recall-board" aria-label="Recall dei lead"></section><div id="layout"><div><div id="pager" class="tools" aria-label="Pagine lead"></div><div id="results"></div></div><section id="sheet" class="sheet" aria-label="Scheda lead"></section></div>
 </div></main>
+<dialog id="import-dialog" aria-labelledby="import-title"><form id="import-form" class="dialog-form">
+<div class="dialog-head"><h2 id="import-title">Importa export Credipass</h2><button type="button" id="import-close" aria-label="Chiudi">×</button></div>
+<p class="muted">Seleziona l’export XLS o XLSX della vista Lead. L’import aggiorna i lead 2026 autorizzati e aggiunge i cambi di stato alla timeline.</p>
+<label class="field" for="import-file">Export XLS o XLSX, fino a 4 MB<input type="file" id="import-file" accept=".xls,.xlsx" required></label>
+<p id="import-result" role="status"></p>
+<div class="dialog-actions"><button class="primary" id="import-submit">Avvia importazione</button></div>
+</form></dialog>
 <dialog id="edit-dialog" aria-labelledby="edit-title"><form id="edit-form" class="dialog-form">
 <div class="dialog-head"><h2 id="edit-title">Modifica lead</h2><button type="button" id="edit-close" aria-label="Chiudi">×</button></div>
 <div id="edit-fields" class="dialog-grid"></div>
@@ -60,6 +67,7 @@ main{display:block;width:min(1420px,94vw)}
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-functions.js"></script>
 <script src="/main/config/firebase.js"></script>
 <script>
 
@@ -113,14 +121,14 @@ function overview(lead){
 const timeline=events=>events.map(e=>`<li><time>${esc(e.date)}</time><strong>${esc(e.type)}</strong><p>${esc(e.body)}</p><small>${esc(e.author)}</small></li>`).join('');
 const num=i=>String(i+1).padStart(2,'0');
 const stateOption=([code,label])=>'<option value="'+states.findIndex(state=>state[4]===code)+'">'+esc(label)+(code&&code!=='CRM-CONS'&&code!==label?' · '+esc(code):'')+'</option>';
-const options=stateGroups.map(([group,entries])=>'<optgroup label="'+esc(group)+'">'+entries.map(stateOption).join('')+'</optgroup>').join('');
+const stateOptions=()=>stateGroups.map(([group,entries])=>'<optgroup label="'+esc(group)+'">'+entries.map(stateOption).join('')+'</optgroup>').join('');
 const paint=i=>{const [,bg,ink,mark]=states[i];return '--bg:'+bg+';--ink:'+ink+';--mark:'+mark};
 const pill=i=>'<span class="pill" style="'+paint(i)+'" title="'+esc(states[i][0])+'">'+esc(states[i][0])+'</span>';
 const leadPill=l=>pill(l.state);
 const statusStrip=current=>stateGroups.map(([label,entries])=>'<h4>'+esc(label)+'</h4><ul class="status-strip">'+entries.map(([code])=>{const i=states.findIndex(state=>state[4]===code);return '<li'+(i===current?' aria-current="true"':'')+'>'+pill(i)+'</li>'}).join('')+'</ul>').join('');
 let page=0,selected,showConsultation=false;
 const recallFilters={receivedBy:'',owner:''};
-$('filter').innerHTML='<option value="">Tutti gli stati</option>'+options;
+$('filter').innerHTML='<option value="">Tutti gli stati</option>'+stateOptions();
 function row(l){
  const identity=`<span><strong title="${esc(l.name)}">${esc(l.name)}</strong><small>${esc(l.phone)} · Assegnato a ${esc(l.owner)}</small></span>`;
  return `<button class="row" style="${paint(l.state)}" data-lead="${l.id}" aria-pressed="${selected===l.id}">${identity}${leadPill(l)}<small class="row-next">${esc(l.source)} · ${esc(l.when||l.link||'Ricevuto il '+l.created)}${needsReview(l)?' · <span class="review-label">Da verificare</span>':''}</small></button>`;
@@ -326,7 +334,7 @@ function editLead(lead){
  const activity=recallDate(lead);
  const initial=activity?activity.day+'T'+activity.time:'';
  $('edit-fields').innerHTML=editableFields.map(([key,label,max,type])=>`<div class="field"><label for="edit-${key}">${label}</label><input id="edit-${key}" type="${type}" maxlength="${max}" value="${esc(lead[key]||'')}" ${key==='name'?'required':''}></div>`).join('')+
- (editPermissions.state?`<div class="field"><label for="edit-state">Stato CRM</label><select id="edit-state">${options.replace(/<optgroup label="CRM">.*?<\/optgroup>/,'')}</select></div>`:'')+
+ (editPermissions.state?`<div class="field"><label for="edit-state">Stato CRM</label><select id="edit-state">${stateOptions().replace(/<optgroup label="CRM">.*?<\/optgroup>/,'')}</select></div>`:'')+
  (editPermissions.recall?`<div class="field"><label for="edit-recall">Prossimo contatto</label><input id="edit-recall" type="datetime-local" value="${esc(initial)}"></div>`:'');
  if(editPermissions.state)$('edit-state').value=lead.state;
  $('edit-dialog').showModal();
@@ -360,14 +368,47 @@ $('edit-form').onsubmit=async event=>{
   $('edit-error').textContent='Salvataggio non riuscito. Verifica l’accesso o riprova.';
  }finally{$('edit-save').disabled=false}
 };
-async function loadLeads(){
+function ensureState(code){
+ const found=states.findIndex(state=>state[4]===code);
+ if(found>=0)return found;
+ const label=String(code);
+ stateGroups.find(([group])=>group==='Altri stati dell’export')[1].push([code,label]);
+ return states.push([label,'#edf0f3','#394a5a','#7e8c9a',code])-1;
+}
+$('import-open').onclick=()=>$('import-dialog').showModal();
+$('import-close').onclick=()=>$('import-dialog').close();
+$('import-form').onsubmit=async event=>{
+ event.preventDefault();
+ const file=$('import-file').files[0];
+ const output=$('import-result'),button=$('import-submit');
+ if(!file||file.size>4*1024*1024||! /\.xlsx?$/i.test(file.name)){
+  output.textContent='Seleziona un export XLS o XLSX fino a 4 MB.';
+  return;
+ }
+ button.disabled=true;
+ output.textContent='Importazione in corso…';
+ try{
+  const encoded=await new Promise((resolve,reject)=>{
+   const reader=new FileReader();
+   reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+   reader.onerror=reject;
+   reader.readAsDataURL(file);
+  });
+  const call=firebase.app().functions('us-central1').httpsCallable('importaLeadCredipass2026',{timeout:540000});
+  const {data}=await call({file:encoded});
+  output.textContent=`Nuovi ${data.created} · Aggiornati ${data.updated} · Già aggiornati ${data.unchanged} · Dati più vecchi ${data.stale} · Fuori perimetro o referente non riconosciuto ${data.skipped}.`;
+  try{await loadLeads(false)}catch{output.textContent+=' Ricarica la pagina per vedere i dati aggiornati.';}
+ }catch(error){output.textContent=error.message||'Importazione non riuscita. Puoi riprovare con lo stesso file.';}
+ finally{button.disabled=false}
+};
+async function loadLeads(initial=true){
  $('title').textContent='Lead 2026';
  $('description').textContent='Caricamento dei lead autorizzati…';
  const user=await new Promise((resolve,reject)=>{
   const unsubscribe=firebase.auth().onAuthStateChanged(value=>{unsubscribe();resolve(value)},reject);
  });
  if(!user){location.replace('/main/login-consulente.html?return='+encodeURIComponent(location.pathname));return;}
- firebase.auth().onAuthStateChanged(current=>{
+ if(initial)firebase.auth().onAuthStateChanged(current=>{
   if(current?.uid===user.uid)return;
   leads.length=0;
   render();
@@ -377,6 +418,7 @@ async function loadLeads(){
  const profile=(await db.collection('consulenti').doc(user.uid).get({source:'server'})).data();
  if(!profile||profile.attivo===false)throw Error('Accesso al CRM non autorizzato.');
  activeUser=user.uid;
+ $('import-open').hidden=!['responsabile','segreteria'].includes(profile.ruolo);
  editPermissions={confirm:['responsabile','segreteria'].includes(profile.ruolo),state:profile.permessi?.cambia_stato!==false,recall:profile.permessi?.gestisce_reminder!==false};
  const ids=new Set();
  if(['consulente','responsabile'].includes(profile.ruolo))ids.add(user.uid);
@@ -385,15 +427,19 @@ async function loadLeads(){
  }
  const snapshots=await Promise.all([...ids].map(id=>db.collection('crm_leads_2026').where('owner_uid','==',id).get({source:'server'})));
  if(firebase.auth().currentUser?.uid!==user.uid)return;
+ leads.length=0;
  for(const snapshot of snapshots)for(const doc of snapshot.docs){
   const lead=doc.data();
-  lead.state=states.findIndex(state=>state[4]===(lead.crmState??lead.rawState));
-  if(lead.state<0)continue;
+  lead.state=ensureState(lead.crmState??lead.rawState??'');
   lead.order??=Infinity;
   leads.push(lead);
  }
  leads.sort((a,b)=>b.createdKey.localeCompare(a.createdKey));
+ const filterBefore=$('filter').value;
+ $('filter').innerHTML='<option value="">Tutti gli stati</option>'+stateOptions();
+ $('filter').value=filterBefore;
  selected=leads[0]?.id;
+ page=0;
  render();
 }
 loadLeads().catch(error=>{

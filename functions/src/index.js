@@ -3593,3 +3593,5 @@ exports.exchangeClientLink = operationalSecurity.exchangeClientLink;
 exports.rememberClientDevice = operationalSecurity.rememberClientDevice;
 exports.exchangeClientDevice = operationalSecurity.exchangeClientDevice;
 exports.forgetClientDevice = operationalSecurity.forgetClientDevice;
+
+exports.importaLeadCredipass2026 = require("./crm-lead-import").importaLeadCredipass2026;
