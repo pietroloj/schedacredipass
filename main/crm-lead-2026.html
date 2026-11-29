@@ -37,10 +37,11 @@ main{display:block;width:min(1420px,94vw)}
 .recall-actions svg{width:16px;height:16px;color:#126143}.recall-group details,.recall-empty{padding:6px 8px;font-size:12px}.recall-group summary{cursor:pointer;color:var(--navy)}
 @media(max-width:760px){.recall-grid{grid-template-columns:1fr}}
 .recall-filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:9px}.recall-filters select{max-width:100%;font-size:13px;padding:4px 8px}
+.review-toggle{display:inline-flex;align-items:center;gap:5px;font-size:13px}.review-toggle input{margin:0}.review-label{color:#755111;font-weight:700}
 </style>
 <header><h1>CRM Lead</h1><p>Lead Credipass · Data creazione nel 2026 · Accesso riservato</p></header>
 <main><div class="surface"><div class="top"><div><h2 id="title"></h2><p id="description"></p></div><a href="ricerca-clienti.html">Torna all’archivio</a></div>
-<div class="tools"><input id="search" type="search" placeholder="Cerca nome, telefono, email o collega" aria-label="Cerca lead"><select id="filter" aria-label="Filtra per stato"></select></div>
+<div class="tools"><input id="search" type="search" placeholder="Cerca nome, telefono, email o collega" aria-label="Cerca lead"><select id="filter" aria-label="Filtra per stato"></select><label class="review-toggle"><input type="checkbox" id="review-only"> Da verificare <span id="review-count"></span></label></div>
 <div id="feedback" class="sr" role="status"></div><section id="recall-board" class="recall-board" aria-label="Recall dei lead"></section><div id="layout"><div><div id="pager" class="tools" aria-label="Pagine lead"></div><div id="results"></div></div><section id="sheet" class="sheet" aria-label="Scheda lead"></section></div>
 </div></main>
 <dialog id="edit-dialog" aria-labelledby="edit-title"><form id="edit-form" class="dialog-form">
@@ -122,7 +123,7 @@ const recallFilters={receivedBy:'',owner:''};
 $('filter').innerHTML='<option value="">Tutti gli stati</option>'+options;
 function row(l){
  const identity=`<span><strong title="${esc(l.name)}">${esc(l.name)}</strong><small>${esc(l.phone)} · Assegnato a ${esc(l.owner)}</small></span>`;
- return `<button class="row" style="${paint(l.state)}" data-lead="${l.id}" aria-pressed="${selected===l.id}">${identity}${leadPill(l)}<small class="row-next">${esc(l.source)} · ${esc(l.when||l.link||'Ricevuto il '+l.created)}</small></button>`;
+ return `<button class="row" style="${paint(l.state)}" data-lead="${l.id}" aria-pressed="${selected===l.id}">${identity}${leadPill(l)}<small class="row-next">${esc(l.source)} · ${esc(l.when||l.link||'Ricevuto il '+l.created)}${needsReview(l)?' · <span class="review-label">Da verificare</span>':''}</small></button>`;
 }
 function list(items){return items.length?items.map(row).join(''):'<p class="empty">Nessun lead in questa vista.</p>'}
 function recallDate(lead){
@@ -166,6 +167,7 @@ $('recall-board').onclick=event=>{
  if(button.dataset.recallWa){openWhatsApp(leads.find(lead=>lead.id===id));return}
  $('search').value='';
  $('filter').value='';
+ $('review-only').checked=false;
  selected=id;
  page=Math.floor(leads.findIndex(lead=>lead.id===id)/35);
  showConsultation=false;
@@ -175,9 +177,11 @@ $('recall-board').onclick=event=>{
 };
 function render(){
  renderRecalls();
+ $('review-count').textContent='('+leads.filter(needsReview).length+')';
  const query=$('search').value.trim().toLowerCase(),filter=$('filter').value;
  const all=leads.filter(l=>[l.name,l.source,l.owner,l.receivedBy,l.phone,l.email,l.external,l.rawState,states[l.state][0]].join(' ').toLowerCase().includes(query)||(/^[+0-9 ().-]+$/.test(query)&&/\d/.test(query)&&l.phone.replace(/\D/g,'').includes(query.replace(/\D/g,''))));
  let items=all.filter(l=>filter===''||l.state===Number(filter));
+ if($('review-only').checked)items=items.filter(needsReview);
  const total=items.length;
  const pageCount=Math.max(1,Math.ceil(total/35));
  page=Math.min(page,pageCount-1);
@@ -210,6 +214,7 @@ function render(){
  <ol class="timeline" aria-label="Storico attività">${timeline(lead.events)}</ol></section></div>`;
  $('whatsapp').onclick=()=>openWhatsApp(lead);
  $('edit-lead').onclick=()=>editLead(lead);
+ verifyFascicoloAccess(lead);
 }
 function phoneDigits(value){
  const digits=value.replace(/[^0-9]/g,'');
@@ -246,7 +251,7 @@ $('wa-template').onclick=()=>setMessage(true);
 $('wa-free').onclick=()=>setMessage(false);
 $('wa-message').oninput=updateWhatsApp;
 $('results').onclick=e=>{const button=e.target.closest('[data-lead]');if(button){selected=Number(button.dataset.lead);showConsultation=false;render();$('person').focus();$('sheet').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}};
-$('search').oninput=$('filter').onchange=()=>{page=0;render()};
+$('search').oninput=$('filter').onchange=$('review-only').onchange=()=>{page=0;render()};
 const editableFields=[
  ['name','Nominativo',150,'text'],['phone','Telefono',40,'tel'],['email','Email',160,'email'],
  ['city','Comune',150,'text'],['product','Prodotto richiesto',120,'text'],
@@ -254,12 +259,31 @@ const editableFields=[
 ];
 let editingLead,editPermissions={};
 const identityKeys=['name','phone','email'];
+function currentPracticeLink(lead){
+ return lead.practiceLink&&identityKeys.every(key=>lead.practiceLink[key]===lead[key])?lead.practiceLink:null;
+}
+function needsReview(lead){
+ return Boolean(lead.practiceReview||(lead.practiceLink&&!currentPracticeLink(lead)));
+}
 function linkedFascicolo(lead){
- const link=lead.practiceLink;
- if(!link||!identityKeys.every(key=>link[key]===lead[key])){
-  return (lead.practiceReview||link)?'<p class="muted">Possibile corrispondenza da verificare.</p>':'';
+ if(needsReview(lead))return '<p class="muted review-label">Possibile corrispondenza da verificare.</p>';
+ return currentPracticeLink(lead)?'<div class="contact-actions" id="practice-access"></div>':'';
+}
+async function verifyFascicoloAccess(lead){
+ const link=currentPracticeLink(lead);
+ if(!link||needsReview(lead))return;
+ const container=$('practice-access');
+ try{
+  const snapshot=await firebase.firestore().collection('pratiche_mutuo').doc(link.id).get({source:'server'});
+  if(!container.isConnected||!snapshot.exists)return;
+  const button=document.createElement('a');
+  button.className='primary-link';
+  button.href='dashboard-consulente.html?clienteId='+encodeURIComponent(link.id);
+  button.textContent='Apri fascicolo';
+  container.append(button);
+ }catch(error){
+  if(container.isConnected&&error.code==='permission-denied')container.textContent='Fascicolo associato · apertura riservata agli utenti autorizzati';
  }
- return `<div class="contact-actions"><a class="primary-link" href="dashboard-consulente.html?clienteId=${encodeURIComponent(link.id)}">Apri fascicolo</a></div>`;
 }
 function editLead(lead){
  editingLead=lead;
