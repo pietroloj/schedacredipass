@@ -257,7 +257,7 @@ const editableFields=[
  ['city','Comune',150,'text'],['product','Prodotto richiesto',120,'text'],
  ['source','Canale',150,'text'],['agency','Agenzia / segnalatore',150,'text']
 ];
-let editingLead,editPermissions={};
+let editingLead,editPermissions={},activeUser;
 const identityKeys=['name','phone','email'];
 function currentPracticeLink(lead){
  return lead.practiceLink&&identityKeys.every(key=>lead.practiceLink[key]===lead[key])?lead.practiceLink:null;
@@ -266,12 +266,14 @@ function needsReview(lead){
  return Boolean(lead.practiceReview||(lead.practiceLink&&!currentPracticeLink(lead)));
 }
 function linkedFascicolo(lead){
- if(needsReview(lead))return '<p class="muted review-label">Possibile corrispondenza da verificare.</p>';
+ if(needsReview(lead))return '<p class="muted review-label">Possibile corrispondenza da verificare.</p><div id="practice-access"></div>';
  return currentPracticeLink(lead)?'<div class="contact-actions" id="practice-access"></div>':'';
 }
 async function verifyFascicoloAccess(lead){
- const link=currentPracticeLink(lead);
- if(!link||needsReview(lead))return;
+ const review=needsReview(lead);
+ const candidate=review&&editPermissions.confirm&&lead.practiceCandidate?.leadName===lead.name?lead.practiceCandidate:null;
+ const link=review?candidate:currentPracticeLink(lead);
+ if(!link)return;
  const container=$('practice-access');
  try{
   const snapshot=await firebase.firestore().collection('pratiche_mutuo').doc(link.id).get({source:'server'});
@@ -279,10 +281,43 @@ async function verifyFascicoloAccess(lead){
   const button=document.createElement('a');
   button.className='primary-link';
   button.href='dashboard-consulente.html?clienteId='+encodeURIComponent(link.id);
-  button.textContent='Apri fascicolo';
-  container.append(button);
+  button.textContent=candidate?'Apri fascicolo candidato':'Apri fascicolo';
+  if(candidate){
+   const reason=document.createElement('p');
+   reason.className='muted';
+   reason.textContent=candidate.reason;
+   container.append(reason);
+   const actions=document.createElement('div');
+   actions.className='contact-actions';
+   const confirm=document.createElement('button');
+   confirm.type='button';
+   confirm.textContent='Conferma collegamento';
+   const feedback=document.createElement('p');
+   feedback.setAttribute('role','status');
+   confirm.onclick=()=>confirmCandidate(lead,candidate,confirm,feedback);
+   actions.append(button,confirm);
+   container.append(actions,feedback);
+  }else container.append(button);
  }catch(error){
-  if(container.isConnected&&error.code==='permission-denied')container.textContent='Fascicolo associato · apertura riservata agli utenti autorizzati';
+  if(container.isConnected&&error.code==='permission-denied')container.textContent='Apertura riservata agli utenti autorizzati al fascicolo.';
+ }
+}
+async function confirmCandidate(lead,candidate,button,feedback){
+ if(!window.confirm('Hai verificato che il lead e il fascicolo appartengono alla stessa persona?'))return;
+ button.disabled=true;
+ const practiceLink={id:candidate.id,name:lead.name,email:lead.email,phone:lead.phone};
+ try{
+  await firebase.firestore().collection('crm_leads_2026').doc(String(lead.id)).update({
+   practiceLink,practiceReview:false,practiceConfirmedBy:activeUser,
+   practiceConfirmedAt:firebase.firestore.FieldValue.serverTimestamp()
+  });
+  Object.assign(lead,{practiceLink,practiceReview:false});
+  $('review-only').checked=false;
+  render();
+  $('feedback').textContent='Collegamento confermato';
+ }catch(error){
+  feedback.textContent='Collegamento non salvato. Ricarica il lead e verifica i permessi.';
+  button.disabled=false;
  }
 }
 function editLead(lead){
@@ -341,7 +376,8 @@ async function loadLeads(){
  const db=firebase.firestore();
  const profile=(await db.collection('consulenti').doc(user.uid).get({source:'server'})).data();
  if(!profile||profile.attivo===false)throw Error('Accesso al CRM non autorizzato.');
- editPermissions={state:profile.permessi?.cambia_stato!==false,recall:profile.permessi?.gestisce_reminder!==false};
+ activeUser=user.uid;
+ editPermissions={confirm:['responsabile','segreteria'].includes(profile.ruolo),state:profile.permessi?.cambia_stato!==false,recall:profile.permessi?.gestisce_reminder!==false};
  const ids=new Set();
  if(['consulente','responsabile'].includes(profile.ruolo))ids.add(user.uid);
  if(['responsabile','segreteria'].includes(profile.ruolo)){

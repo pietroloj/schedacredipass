@@ -50,6 +50,22 @@ service cloud.firestore {
     (request.resource.data.get('order',null) == null || request.resource.data.order is number) &&
     (can('cambia_stato') || !changes().hasAny(['crmState'])) &&
     (can('gestisce_reminder') || !changes().hasAny(['when','order']));
+   function confirmPracticeCandidate() {
+    let candidate = resource.data.get('practiceCandidate', {});
+    let practiceId = candidate.get('id', '');
+    let path = /databases/$(database)/documents/pratiche_mutuo/$(practiceId);
+    return leadVisible() && profile().ruolo in ['responsabile','segreteria'] &&
+     resource.data.get('practiceReview',false) == true && practiceId != '' &&
+     candidate.leadName == resource.data.name && exists(path) && assigned(get(path).data) &&
+     changes().hasOnly(['practiceReview','practiceLink','practiceConfirmedBy','practiceConfirmedAt']) &&
+     request.resource.data.practiceReview == false &&
+     request.resource.data.practiceLink == {
+      'id': practiceId, 'name': resource.data.name, 'email': resource.data.email, 'phone': resource.data.phone
+     } &&
+     request.resource.data.practiceConfirmedBy == request.auth.uid &&
+     request.resource.data.practiceConfirmedAt == request.time;
+   }
+   allow update: if confirmPracticeCandidate();
    allow create, delete: if false;
   }
   match /{document=**} {allow read,write: if false;}
