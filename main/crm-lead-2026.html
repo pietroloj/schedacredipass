@@ -44,10 +44,22 @@ main{display:block;width:min(1420px,94vw)}
 .crm-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 </style>
 <header class="crm-header"><h1>CRM Lead</h1><div id="crm-user-menu"></div></header>
-<main><div class="surface"><div class="top"><div><h2 id="title"></h2><p id="description"></p></div><div class="contact-actions"><button type="button" id="import-open" hidden>Importa export Credipass</button><a href="ricerca-clienti.html">Torna all’archivio</a></div></div>
+<main><div class="surface"><div class="top"><div><h2 id="title"></h2><p id="description"></p></div><div class="contact-actions"><button type="button" class="primary" id="new-lead-open" hidden>+ Nuovo lead</button><button type="button" id="import-open" hidden>Importa export Credipass</button><a href="ricerca-clienti.html">Torna all’archivio</a></div></div>
 <div class="tools"><input id="search" type="search" placeholder="Cerca nome, telefono, email o collega" aria-label="Cerca lead"><select id="filter" aria-label="Filtra per stato"></select><label class="review-toggle"><input type="checkbox" id="review-only"> Da verificare <span id="review-count"></span></label></div>
 <div id="feedback" class="sr" role="status"></div><section id="recall-board" class="recall-board" aria-label="Recall dei lead"></section><div id="layout"><div><div id="pager" class="tools" aria-label="Pagine lead"></div><div id="results"></div></div><section id="sheet" class="sheet" aria-label="Scheda lead"></section></div>
 </div></main>
+<dialog id="new-lead-dialog" aria-labelledby="new-lead-title"><form id="new-lead-form" class="dialog-form">
+<div class="dialog-head"><h2 id="new-lead-title">Nuovo lead</h2><button type="button" id="new-lead-close" aria-label="Chiudi">×</button></div>
+<div class="dialog-grid">
+<div class="field"><label for="new-lead-name">Nominativo</label><input id="new-lead-name" required maxlength="150"></div>
+<div class="field"><label for="new-lead-phone">Telefono</label><input id="new-lead-phone" type="tel" maxlength="40"></div>
+<div class="field"><label for="new-lead-email">Email</label><input id="new-lead-email" type="email" maxlength="160"></div>
+<div class="field"><label for="new-lead-source">Provenienza</label><input id="new-lead-source" maxlength="150" placeholder="Es. Agenzia immobiliare"></div>
+<div class="field"><label for="new-lead-received">Referente di arrivo</label><select id="new-lead-received" required></select></div>
+<div class="field"><label for="new-lead-owner">Collega assegnato</label><select id="new-lead-owner" required></select></div>
+</div><p id="new-lead-error" role="alert"></p>
+<div class="dialog-actions"><button class="primary" id="new-lead-save">Crea lead</button></div>
+</form></dialog>
 <dialog id="import-dialog" aria-labelledby="import-title"><form id="import-form" class="dialog-form">
 <div class="dialog-head"><h2 id="import-title">Importa export Credipass</h2><button type="button" id="import-close" aria-label="Chiudi">×</button></div>
 <p class="muted">Seleziona l’export XLS o XLSX della vista Lead. Scheda Consulenza importa i lead 2026 autorizzati e aggiunge i cambi di stato alla timeline.</p>
@@ -105,14 +117,14 @@ const $=id=>document.getElementById(id);
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const money=value=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(value);
 const field=(label,value)=>'<div><dt>'+label+'</dt><dd title="'+esc(value)+'">'+esc(value)+'</dd></div>';
-const identityField=(label,value)=>'<div><dt>'+label+'</dt><dd tabindex="0" title="'+esc(value)+'">'+esc(value)+'</dd></div>';
+const identityField=(label,value)=>'<div><dt>'+label+'</dt><dd tabindex="0" title="'+esc(value??'—')+'">'+esc(value??'—')+'</dd></div>';
 function eventFor(lead,type,body){
  const date=new Intl.DateTimeFormat('it-IT',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Rome'}).format(new Date());
  return {type,body,author:lead.owner,date};
 }
 const waLogo='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2a9.84 9.84 0 0 0-8.51 14.78L2.1 22l5.34-1.4A9.9 9.9 0 1 0 12.04 2Zm0 18a8.1 8.1 0 0 1-4.13-1.13l-.3-.18-3.17.83.85-3.08-.2-.32A8.2 8.2 0 1 1 12.04 20Zm4.48-6.13c-.25-.12-1.46-.72-1.69-.8s-.39-.12-.56.13c-.16.24-.64.8-.78.97-.14.16-.29.18-.54.06-.25-.13-1.05-.39-1.99-1.23a7.46 7.46 0 0 1-1.38-1.72c-.14-.25 0-.38.11-.5.11-.12.25-.29.37-.43.13-.14.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.13-.56-1.34-.77-1.83-.2-.49-.4-.42-.55-.43h-.47c-.17 0-.43.06-.66.31-.23.25-.87.85-.87 2.08s.9 2.42 1.02 2.58c.13.17 1.76 2.69 4.27 3.77.59.26 1.06.41 1.42.53.6.19 1.15.16 1.59.1.48-.08 1.46-.6 1.67-1.18.2-.58.2-1.08.14-1.19-.06-.1-.22-.16-.47-.29Z"/></svg>';
 function overview(lead){
- const last=lead.events.find(event=>['Chiamata','Tentativo di contatto','Appuntamento','Messaggio','Esito del contatto'].includes(event.type));
+ const last=(lead.events||[]).find(event=>['Chiamata','Tentativo di contatto','Appuntamento','Messaggio','Esito del contatto'].includes(event.type));
  const activity=recallDate(lead);
  const overdue=activity&&activity.day<new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const next=lead.when?(overdue?'Scaduta · ':'')+lead.when:'Da programmare';
@@ -123,7 +135,7 @@ function overview(lead){
  <div class="contact-outcome"><dt>Esito dell’ultimo contatto</dt><dd>${esc(last?.body||'Nessun esito registrato')}</dd></div>
  </dl></section>`;
 }
-const timeline=events=>events.map(e=>`<li><time>${esc(e.date)}</time><strong>${esc(e.type)}</strong><p>${esc(e.body)}</p><small>${esc(e.author)}</small></li>`).join('');
+const timeline=events=>(events||[]).map(e=>`<li><time>${esc(e.date)}</time><strong>${esc(e.type)}</strong><p>${esc(e.body)}</p><small>${esc(e.author)}</small></li>`).join('');
 const num=i=>String(i+1).padStart(2,'0');
 const stateOption=([code,label])=>'<option value="'+states.findIndex(state=>state[4]===code)+'">'+esc(label)+(code&&code!=='CRM-CONS'&&code!==label?' · '+esc(code):'')+'</option>';
 const stateOptions=()=>stateGroups.map(([group,entries])=>'<optgroup label="'+esc(group)+'">'+entries.map(stateOption).join('')+'</optgroup>').join('');
@@ -176,7 +188,7 @@ $('recall-board').onchange=event=>{
 $('recall-board').onclick=event=>{
  const button=event.target.closest('[data-recall-lead],[data-recall-wa]');
  if(!button)return;
- const id=Number(button.dataset.recallLead||button.dataset.recallWa);
+ const id=button.dataset.recallLead||button.dataset.recallWa;
  if(button.dataset.recallWa){openWhatsApp(leads.find(lead=>lead.id===id));return}
  $('search').value='';
  $('filter').value='';
@@ -226,7 +238,7 @@ function render(){
  <section class="panel identity"><h3>Identikit completo lead</h3><dl>
  ${identityField('Referente di arrivo',lead.receivedBy)}${identityField('Collega assegnato',lead.owner)}${identityField('Stato originale Credipass',lead.rawState||'—')}${identityField('Sottocanale',lead.subchannel||'—')}${identityField('Convenzione / Conv',lead.convention||'—')}${identityField('Network',lead.network||'—')}${identityField('Nominativo',lead.name)}${identityField('Telefono',lead.phone)}${identityField('Email',lead.email)}${identityField('Comune',lead.city)}
  ${identityField('Canale',lead.source)}${identityField('Agenzia / segnalatore',lead.agency)}${identityField('ID Credipass',lead.external)}${identityField('Data arrivo',lead.created)}
- ${identityField('Prodotto richiesto',lead.product)}${identityField('Importo indicativo',lead.amount===null?'—':money(lead.amount))}${identityField('Fascia di contatto',lead.preference)}${identityField('Luogo appuntamento',lead.appointment)}
+ ${identityField('Prodotto richiesto',lead.product)}${identityField('Importo indicativo',lead.amount==null?'—':money(lead.amount))}${identityField('Fascia di contatto',lead.preference)}${identityField('Luogo appuntamento',lead.appointment)}
  </dl></section></div>
  <section class="panel timeline-panel"><h3>Note interne e timeline lead</h3>
  ${editPermissions.note?`<form id="inline-note" class="inline-note"><div class="field"><label for="direct-note">Nota operativa</label><textarea id="direct-note" required maxlength="4000" placeholder="Scrivi l’esito della chiamata o la prossima azione…"></textarea></div><button type="submit" class="primary">Aggiungi nota</button></form><p id="note-error" class="inline-error" role="alert"></p>`:''}
@@ -246,7 +258,7 @@ const template="Buongiorno, siamo dell’agenzia Credipass. Abbiamo provato a co
 let waLead;
 function updateWhatsApp(){
  const text=$('wa-message').value.trim(),link=$('wa-open');
- const demo=!waLead.manual&&!waLead.imported;
+ const demo=!String(waLead.id).startsWith('manual_')&&!waLead.manual&&!waLead.imported;
  const enabled=!demo&&waLead.phone&&/^\d{8,15}$/.test(phoneDigits(waLead.phone))&&Boolean(text);
  link.setAttribute('aria-disabled',String(!enabled));
  if(enabled)link.href='https://wa.me/'+phoneDigits(waLead.phone)+'?text='+encodeURIComponent(text);
@@ -270,7 +282,7 @@ $('close-wa').onclick=()=>$('wa-dialog').close();
 $('wa-template').onclick=()=>setMessage(true);
 $('wa-free').onclick=()=>setMessage(false);
 $('wa-message').oninput=updateWhatsApp;
-$('results').onclick=e=>{const button=e.target.closest('[data-lead]');if(button){selected=Number(button.dataset.lead);showConsultation=false;render();$('person').focus();$('sheet').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}};
+$('results').onclick=e=>{const button=e.target.closest('[data-lead]');if(button){selected=button.dataset.lead;showConsultation=false;render();$('person').focus();$('sheet').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}};
 $('search').oninput=$('filter').onchange=$('review-only').onchange=()=>{page=0;render()};
 const editableFields=[
  ['name','Nominativo',150,'text'],['phone','Telefono',40,'tel'],['email','Email',160,'email'],
@@ -440,7 +452,7 @@ $('edit-form').onsubmit=async event=>{
  const lead=editingLead, patch={};
  for(const [key] of editableFields){
   const value=$('edit-'+key).value.trim();
-  if(value!==lead[key])patch[key]=value;
+  if(value!==(lead[key]||''))patch[key]=value;
  }
  if(editPermissions.recall){
   const current=recallDate(lead),value=$('edit-recall').value;
@@ -493,6 +505,73 @@ $('import-form').onsubmit=async event=>{
  }catch(error){output.textContent=error.message||'Importazione non riuscita. Puoi riprovare con lo stesso file.';}
  finally{button.disabled=false}
 };
+let manualLeadPeople=new Map();
+function setManualLeadPeople(db,ids,user,profile){
+ const button=$('new-lead-open');
+ button.hidden=true;
+ manualLeadPeople=new Map();
+ if(!ids.size)return;
+ const profiles=[...ids].map(id=>id===user.uid?Promise.resolve([id,profile]):
+  db.collection('consulenti').doc(id).get({source:'server'}).then(snapshot=>[id,snapshot.data()]));
+ Promise.allSettled(profiles).then(results=>{
+  if(firebase.auth().currentUser?.uid!==user.uid)return;
+  const people=results.filter(result=>result.status==='fulfilled').map(result=>result.value)
+   .filter(([,person])=>person?.attivo!==false&&['consulente','responsabile'].includes(person?.ruolo))
+   .map(([id,person])=>[id,person.nome+' '+person.cognome]).sort((a,b)=>a[1].localeCompare(b[1],'it'));
+  manualLeadPeople=new Map(people);
+  button.hidden=!people.length;
+ });
+}
+$('new-lead-close').onclick=()=>$('new-lead-dialog').close();
+$('new-lead-open').onclick=()=>{
+ const options='<option value="">Seleziona</option>'+[...manualLeadPeople].map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join('');
+ $('new-lead-form').reset();
+ for(const field of ['received','owner']){
+  const select=$('new-lead-'+field);
+  select.innerHTML=options;
+  if(manualLeadPeople.has(activeUser))select.value=activeUser;
+  else if(manualLeadPeople.size===1)select.value=manualLeadPeople.keys().next().value;
+ }
+ $('new-lead-error').textContent='';
+ $('new-lead-dialog').showModal();
+};
+$('new-lead-form').onsubmit=async event=>{
+ event.preventDefault();
+ const field=key=>$('new-lead-'+key).value.trim();
+ const name=field('name'),received_uid=field('received'),owner_uid=field('owner');
+ const button=$('new-lead-save'),error=$('new-lead-error');
+ if(!name||!manualLeadPeople.has(received_uid)||!manualLeadPeople.has(owner_uid)){
+  error.textContent='Indica il nominativo e scegli i due referenti.';
+  return;
+ }
+ button.disabled=true;
+ error.textContent='';
+ try{
+  const collection=firebase.firestore().collection('crm_leads_2026');
+  const id='manual_'+collection.doc().id;
+  const now=new Date();
+  const created=new Intl.DateTimeFormat('it-IT',{timeZone:'Europe/Rome',day:'2-digit',month:'2-digit',year:'numeric'}).format(now);
+  const entry=eventFor({owner:activeName},'Lead inserito manualmente','Contatto aggiunto al CRM.');
+  entry.authorUid=activeUser;
+  const data={id,name,received_uid,owner_uid,receivedBy:manualLeadPeople.get(received_uid),owner:manualLeadPeople.get(owner_uid),
+   phone:field('phone'),email:field('email'),source:field('source')||'Inserimento manuale',
+   rawState:'',created,createdKey:created.split('/').reverse().join('-')+'T'+new Intl.DateTimeFormat('it-IT',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(now),createdAt:firebase.firestore.FieldValue.serverTimestamp(),events:[entry]};
+  await collection.doc(id).set(data);
+  const lead={...data,state:ensureState(''),order:Infinity};
+  leads.unshift(lead);
+  $('search').value='';
+  $('filter').value='';
+  $('review-only').checked=false;
+  page=0;
+  selected=id;
+  $('new-lead-dialog').close();
+  render();
+  $('person').focus();
+  $('feedback').textContent='Lead creato';
+ }catch(errorSaving){
+  error.textContent=errorSaving.code==='permission-denied'?'Controlla che referente e collega siano ancora autorizzati.':'Lead non salvato. Riprova.';
+ }finally{button.disabled=false}
+};
 async function loadLeads(initial=true){
  $('title').textContent='Lead 2026';
  $('description').textContent='Caricamento dei lead autorizzati…';
@@ -504,6 +583,8 @@ async function loadLeads(initial=true){
   if(current?.uid===user.uid)return;
   leads.length=0;
   $('crm-user-menu').replaceChildren();
+  $('new-lead-open').hidden=true;
+  manualLeadPeople.clear();
   render();
   location.replace('/main/login-consulente.html?return='+encodeURIComponent(location.pathname));
  });
@@ -521,11 +602,12 @@ async function loadLeads(initial=true){
  if(['responsabile','segreteria'].includes(profile.ruolo)){
   for(const id of profile.collaboratori_visibili||[])if(id!==user.uid)ids.add(id);
  }
+ setManualLeadPeople(db,ids,user,profile);
  const snapshots=await Promise.all([...ids].map(id=>db.collection('crm_leads_2026').where('owner_uid','==',id).get({source:'server'})));
  if(firebase.auth().currentUser?.uid!==user.uid)return;
  leads.length=0;
  for(const snapshot of snapshots)for(const doc of snapshot.docs){
-  const lead=doc.data();
+  const lead={...doc.data(),id:doc.id};
   lead.state=ensureState(lead.crmState??lead.rawState??'');
   lead.order??=Infinity;
   leads.push(lead);

@@ -83,7 +83,36 @@ service cloud.firestore {
        request.resource.data.crmState != 'CRM-CONS' && can('cambia_stato')));
    }
    allow update: if changes().hasAny(['events']) && leadVisible() && prependLeadEvent();
-   allow create, delete: if false;
+   function manualLeadPerson(uid, label) {
+    let account = /databases/$(database)/documents/consulenti/$(uid);
+    let actor = profile();
+    let target = get(account).data;
+    return uid is string && uid != '' &&
+     ((actor.ruolo in ['consulente','responsabile'] && uid == request.auth.uid) ||
+      (actor.ruolo in ['responsabile','segreteria'] && uid in actor.get('collaboratori_visibili',[]) && uid != request.auth.uid)) &&
+     exists(account) && target.get('attivo',true) == true &&
+     target.ruolo in ['consulente','responsabile'] && label == target.nome + ' ' + target.cognome;
+   }
+   function manualLead() {
+    let lead = request.resource.data;
+    let event = lead.events[0];
+    let actor = profile();
+    return staff() && leadId.matches('^manual_[A-Za-z0-9]{20}$') &&
+     lead.keys().hasOnly(['id','name','phone','email','source','owner_uid','owner','received_uid','receivedBy','rawState','created','createdKey','createdAt','events']) &&
+     lead.id == leadId && lead.createdAt == request.time &&
+     shortText('name',150) && lead.name.size() > 0 && shortText('phone',40) &&
+     shortText('email',160) && shortText('source',150) &&
+     shortText('created',10) && shortText('createdKey',30) && lead.rawState == '' &&
+     manualLeadPerson(lead.owner_uid,lead.owner) &&
+     manualLeadPerson(lead.received_uid,lead.receivedBy) &&
+     lead.events is list && lead.events.size() == 1 &&
+     event.keys().hasOnly(['type','body','author','authorUid','date']) &&
+     event.type == 'Lead inserito manualmente' && event.body == 'Contatto aggiunto al CRM.' &&
+     event.author == actor.nome + ' ' + actor.cognome && event.authorUid == request.auth.uid &&
+     event.date is string && event.date.size() <= 40;
+   }
+   allow create: if manualLead();
+   allow delete: if false;
   }
   match /{document=**} {allow read,write: if false;}
  }
