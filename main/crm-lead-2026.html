@@ -38,6 +38,7 @@ main{display:block;width:min(1420px,94vw)}
 @media(max-width:760px){.recall-grid{grid-template-columns:1fr}}
 .recall-filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:9px}.recall-filters select{max-width:100%;font-size:13px;padding:4px 8px}
 .review-toggle{display:inline-flex;align-items:center;gap:5px;font-size:13px}.review-toggle input{margin:0}.review-label{color:#755111;font-weight:700}
+.inline-note textarea{min-height:75px}.inline-note .field{flex-basis:100%}.inline-note button,.inline-state button{align-self:end}.inline-state .field{min-width:0}.inline-error{font-size:12px;color:#932e37}
 </style>
 <header><h1>CRM Lead</h1><p>Lead Credipass · Data creazione nel 2026 · Accesso riservato</p></header>
 <main><div class="surface"><div class="top"><div><h2 id="title"></h2><p id="description"></p></div><div class="contact-actions"><button type="button" id="import-open" hidden>Importa export Credipass</button><a href="ricerca-clienti.html">Torna all’archivio</a></div></div>
@@ -46,7 +47,7 @@ main{display:block;width:min(1420px,94vw)}
 </div></main>
 <dialog id="import-dialog" aria-labelledby="import-title"><form id="import-form" class="dialog-form">
 <div class="dialog-head"><h2 id="import-title">Importa export Credipass</h2><button type="button" id="import-close" aria-label="Chiudi">×</button></div>
-<p class="muted">Seleziona l’export XLS o XLSX della vista Lead. L’import aggiorna i lead 2026 autorizzati e aggiunge i cambi di stato alla timeline.</p>
+<p class="muted">Seleziona l’export XLS o XLSX della vista Lead. Scheda Consulenza importa i lead 2026 autorizzati e aggiunge i cambi di stato alla timeline.</p>
 <label class="field" for="import-file">Export XLS o XLSX, fino a 4 MB<input type="file" id="import-file" accept=".xls,.xlsx" required></label>
 <p id="import-result" role="status"></p>
 <div class="dialog-actions"><button class="primary" id="import-submit">Avvia importazione</button></div>
@@ -212,6 +213,7 @@ function render(){
  <div class="contact-actions">${lead.phone?`<a href="tel:+${phoneDigits(lead.phone)}">Chiama ${esc(lead.phone)}</a>`:''}${lead.email?`<a href="mailto:${encodeURIComponent(lead.email)}">Invia email</a>`:''}<button type="button" class="wa-button" id="whatsapp">${waLogo} WhatsApp</button></div></div>
  ${overview(lead)}<div class="sheet-content"><div>
  <section class="panel status-panel"><div class="head"><h3>Stato del lead</h3><button type="button" id="edit-lead">Modifica lead</button></div>
+ ${editPermissions.state?`<form id="inline-state" class="inline-state"><div class="field"><label for="direct-state">Cambia stato</label><select id="direct-state">${editableStatusOptions()}</select></div><button type="submit">Salva stato</button></form><p id="state-error" class="inline-error" role="alert"></p>`:''}
  ${linkedFascicolo(lead)}<details class="state-guide"><summary>Legenda stati</summary>${statusStrip(lead.state)}</details></section>
  <section class="panel identity"><h3>Identikit completo lead</h3><dl>
  ${identityField('Referente di arrivo',lead.receivedBy)}${identityField('Collega assegnato',lead.owner)}${identityField('Stato originale Credipass',lead.rawState||'—')}${identityField('Sottocanale',lead.subchannel||'—')}${identityField('Convenzione / Conv',lead.convention||'—')}${identityField('Network',lead.network||'—')}${identityField('Nominativo',lead.name)}${identityField('Telefono',lead.phone)}${identityField('Email',lead.email)}${identityField('Comune',lead.city)}
@@ -219,9 +221,11 @@ function render(){
  ${identityField('Prodotto richiesto',lead.product)}${identityField('Importo indicativo',lead.amount===null?'—':money(lead.amount))}${identityField('Fascia di contatto',lead.preference)}${identityField('Luogo appuntamento',lead.appointment)}
  </dl></section></div>
  <section class="panel timeline-panel"><h3>Note interne e timeline lead</h3>
+ ${editPermissions.note?`<form id="inline-note" class="inline-note"><div class="field"><label for="direct-note">Nota operativa</label><textarea id="direct-note" required maxlength="4000" placeholder="Scrivi l’esito della chiamata o la prossima azione…"></textarea></div><button type="submit" class="primary">Aggiungi nota</button></form><p id="note-error" class="inline-error" role="alert"></p>`:''}
  <ol class="timeline" aria-label="Storico attività">${timeline(lead.events)}</ol></section></div>`;
  $('whatsapp').onclick=()=>openWhatsApp(lead);
  $('edit-lead').onclick=()=>editLead(lead);
+ wireLeadActions(lead);
  verifyFascicoloAccess(lead);
 }
 function phoneDigits(value){
@@ -265,7 +269,7 @@ const editableFields=[
  ['city','Comune',150,'text'],['product','Prodotto richiesto',120,'text'],
  ['source','Canale',150,'text'],['agency','Agenzia / segnalatore',150,'text']
 ];
-let editingLead,editPermissions={},activeUser;
+let editingLead,editPermissions={},activeUser,activeName;
 const identityKeys=['name','phone','email'];
 function currentPracticeLink(lead){
  return lead.practiceLink&&identityKeys.every(key=>lead.practiceLink[key]===lead[key])?lead.practiceLink:null;
@@ -328,15 +332,60 @@ async function confirmCandidate(lead,candidate,button,feedback){
   button.disabled=false;
  }
 }
+function editableStatusOptions(){
+ return stateOptions().replace(/<optgroup label="CRM">.*?<\/optgroup>/,'');
+}
+function wireLeadActions(lead){
+ if(editPermissions.state){
+  $('direct-state').value=lead.state;
+  $('inline-state').onsubmit=event=>{
+   event.preventDefault();
+   const code=states[Number($('direct-state').value)]?.[4];
+   if(code!==undefined&&code!==(lead.crmState??lead.rawState))saveLeadEvent(lead,event.currentTarget,'state',code);
+  };
+ }
+ if(editPermissions.note)$('inline-note').onsubmit=event=>{
+  event.preventDefault();
+  const note=$('direct-note').value.trim();
+  if(note)saveLeadEvent(lead,event.currentTarget,'note',note);
+ };
+}
+async function saveLeadEvent(lead,form,kind,value){
+ const button=form.querySelector('button[type="submit"]');
+ const error=$(kind+'-error');
+ error.textContent='';
+ button.disabled=true;
+ const db=firebase.firestore();
+ const ref=db.collection('crm_leads_2026').doc(String(lead.id));
+ try{
+  const patch=await db.runTransaction(async transaction=>{
+   const current=(await transaction.get(ref)).data();
+   if(!current)throw Error('Lead non disponibile');
+   const previous=current.crmState??current.rawState;
+   if(kind==='state'&&previous===value)return {events:current.events,crmState:current.crmState,rawState:current.rawState};
+   const label=code=>states.find(state=>state[4]===code)?.[0]||code||'Nuovo';
+   const entry=eventFor({owner:activeName},kind==='note'?'Nota interna':'Cambio stato CRM',kind==='note'?value:label(previous)+' → '+label(value));
+   entry.authorUid=activeUser;
+   const changes={events:[entry,...(current.events||[])]};
+   if(kind==='state')changes.crmState=value;
+   transaction.update(ref,changes);
+   return {...changes,rawState:current.rawState};
+  });
+  Object.assign(lead,patch);
+  lead.state=ensureState(lead.crmState??lead.rawState??'');
+  render();
+  $('feedback').textContent=kind==='note'?'Nota aggiunta alla timeline':'Stato aggiornato';
+ }catch{
+  error.textContent='Salvataggio non riuscito. Le modifiche inserite sono ancora disponibili.';
+ }finally{button.disabled=false}
+}
 function editLead(lead){
  editingLead=lead;
  $('edit-error').textContent='';
  const activity=recallDate(lead);
  const initial=activity?activity.day+'T'+activity.time:'';
  $('edit-fields').innerHTML=editableFields.map(([key,label,max,type])=>`<div class="field"><label for="edit-${key}">${label}</label><input id="edit-${key}" type="${type}" maxlength="${max}" value="${esc(lead[key]||'')}" ${key==='name'?'required':''}></div>`).join('')+
- (editPermissions.state?`<div class="field"><label for="edit-state">Stato CRM</label><select id="edit-state">${stateOptions().replace(/<optgroup label="CRM">.*?<\/optgroup>/,'')}</select></div>`:'')+
  (editPermissions.recall?`<div class="field"><label for="edit-recall">Prossimo contatto</label><input id="edit-recall" type="datetime-local" value="${esc(initial)}"></div>`:'');
- if(editPermissions.state)$('edit-state').value=lead.state;
  $('edit-dialog').showModal();
 }
 $('edit-close').onclick=()=>$('edit-dialog').close();
@@ -347,7 +396,6 @@ $('edit-form').onsubmit=async event=>{
   const value=$('edit-'+key).value.trim();
   if(value!==lead[key])patch[key]=value;
  }
- if(editPermissions.state&&Number($('edit-state').value)!==lead.state)patch.crmState=states[Number($('edit-state').value)][4];
  if(editPermissions.recall){
   const current=recallDate(lead),value=$('edit-recall').value;
   if(value!==(current?current.day+'T'+current.time:'')){
@@ -418,8 +466,9 @@ async function loadLeads(initial=true){
  const profile=(await db.collection('consulenti').doc(user.uid).get({source:'server'})).data();
  if(!profile||profile.attivo===false)throw Error('Accesso al CRM non autorizzato.');
  activeUser=user.uid;
+ activeName=profile.nome+' '+profile.cognome;
  $('import-open').hidden=!['responsabile','segreteria'].includes(profile.ruolo);
- editPermissions={confirm:['responsabile','segreteria'].includes(profile.ruolo),state:profile.permessi?.cambia_stato!==false,recall:profile.permessi?.gestisce_reminder!==false};
+ editPermissions={note:profile.permessi?.modifica_timeline!==false,confirm:['responsabile','segreteria'].includes(profile.ruolo),state:profile.permessi?.cambia_stato!==false,recall:profile.permessi?.gestisce_reminder!==false};
  const ids=new Set();
  if(['consulente','responsabile'].includes(profile.ruolo))ids.add(user.uid);
  if(['responsabile','segreteria'].includes(profile.ruolo)){

@@ -43,12 +43,11 @@ service cloud.firestore {
    }
    allow read: if leadVisible();
    allow update: if leadVisible() &&
-    changes().hasOnly(['name','phone','email','city','product','source','agency','crmState','when','order']) &&
+    changes().hasOnly(['name','phone','email','city','product','source','agency','when','order']) &&
     shortText('name',150) && shortText('phone',40) && shortText('email',160) &&
     shortText('city',150) && shortText('product',120) && shortText('source',150) && shortText('agency',150) &&
-    shortText('when',30) && shortText('crmState',30) &&
+    shortText('when',30) &&
     (request.resource.data.get('order',null) == null || request.resource.data.order is number) &&
-    (can('cambia_stato') || !changes().hasAny(['crmState'])) &&
     (can('gestisce_reminder') || !changes().hasAny(['when','order']));
    function confirmPracticeCandidate() {
     let candidate = resource.data.get('practiceCandidate', {});
@@ -66,6 +65,24 @@ service cloud.firestore {
      request.resource.data.practiceConfirmedAt == request.time;
    }
    allow update: if confirmPracticeCandidate();
+   function prependLeadEvent() {
+    let previous = resource.data.get('events', []);
+    let next = request.resource.data.events;
+    let entry = next[0];
+    let actor = profile();
+    return next is list && next.size() == previous.size() + 1 &&
+     next == [entry].concat(previous) &&
+     entry.keys().hasOnly(['type','body','author','date','authorUid']) &&
+     entry.authorUid == request.auth.uid &&
+     entry.author == actor.nome + ' ' + actor.cognome &&
+     entry.date is string && entry.date.size() <= 40 &&
+     entry.body is string && entry.body.size() > 0 && entry.body.size() <= 4000 &&
+     ((changes().hasOnly(['events']) && entry.type == 'Nota interna' && can('modifica_timeline')) ||
+      (changes().hasOnly(['events','crmState']) && changes().hasAll(['events','crmState']) &&
+       entry.type == 'Cambio stato CRM' && shortText('crmState',30) &&
+       request.resource.data.crmState != 'CRM-CONS' && can('cambia_stato')));
+   }
+   allow update: if changes().hasAny(['events']) && leadVisible() && prependLeadEvent();
    allow create, delete: if false;
   }
   match /{document=**} {allow read,write: if false;}
