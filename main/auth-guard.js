@@ -303,7 +303,7 @@ function normalizeReturnLink(link) {
    MENU UTENTE
    ============================================================ */
 
-function injectBadge(session) {
+function injectBadge(session, host) {
     if (
         document.getElementById(
             "credipass-auth-badge"
@@ -651,7 +651,9 @@ function injectBadge(session) {
        POSIZIONAMENTO PER PAGINA
        ======================================================== */
 
-    if (isArchivePage()) {
+    if (host) {
+        host.appendChild(wrapper);
+    } else if (isArchivePage()) {
 
         const header =
             document.querySelector(
@@ -1518,7 +1520,7 @@ function addContextNavigation(session){
  if(host)host.prepend(nav);else{document.body.prepend(nav);if(getComputedStyle(document.body).display==='flex'){document.body.style.flexWrap='wrap';nav.style.width='100%';}}
  const css=document.createElement('style');css.textContent=`#context-navigation{position:static;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 18px;background:transparent;border:0;box-sizing:border-box;font:600 12px Poppins,Arial,sans-serif}#context-navigation a,#context-navigation button{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:7px 12px;margin:0;border:1px solid #c9d6e4;border-radius:8px;background:#fff;color:#002d72;text-decoration:none;font:inherit;line-height:1.3;cursor:pointer}#context-navigation a:hover,#context-navigation button:hover{border-color:#c99700;background:#fff9e8}#context-navigation a:focus-visible,#context-navigation button:focus-visible{outline:3px solid #c99700;outline-offset:2px}@media print{#context-navigation{display:none!important}}`;document.head.appendChild(css);
 }
-function filterNavigation(session){document.querySelectorAll('a[href]').forEach(a=>{const path=new URL(a.href,location.origin).pathname,key=PAGE_PERMISSIONS[path];if((['/main/dashboard-agenzie.html','/main/anteprima-agenzia.html'].includes(path)&&!session?.isAdmin)||(key&&!can(key,session)))a.remove();});}
+function filterNavigation(session, root = document){root.querySelectorAll('a[href]').forEach(a=>{const path=new URL(a.href,location.origin).pathname,key=PAGE_PERMISSIONS[path];if((['/main/dashboard-agenzie.html','/main/anteprima-agenzia.html'].includes(path)&&!session?.isAdmin)||(key&&!can(key,session)))a.remove();});}
 function can(permission, session) {
     const current = session || sessionCache;
     const profile = current?.profile || {};
@@ -1534,8 +1536,23 @@ function can(permission, session) {
    API PUBBLICA
    ============================================================ */
 
+function mountUserMenu(user, profile, host) {
+    if (!user || !profile || !host) return;
+    const ruolo = roleOf(profile);
+    const session = {
+        user, profile, ruolo,
+        isAdmin: ruolo === "admin",
+        isResponsabile: ruolo === "responsabile" || ruolo.includes("responsabile"),
+        isSegreteria: ruolo === "segreteria",
+        isConsulente: ruolo === "consulente",
+    };
+    injectBadge(session, host);
+    filterNavigation(session, host);
+}
+
 window.CredipassAuth = {
     guard,
+    mountUserMenu,
 
     getSession:
         () =>
