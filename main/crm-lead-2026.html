@@ -39,6 +39,7 @@ main{display:block;width:min(1420px,94vw)}
 .recall-filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:9px}.recall-filters select{max-width:100%;font-size:13px;padding:4px 8px}
 .review-toggle{display:inline-flex;align-items:center;gap:5px;font-size:13px}.review-toggle input{margin:0}.review-label{color:#755111;font-weight:700}
 .inline-note textarea{min-height:75px}.inline-note .field{flex-basis:100%}.inline-note button,.inline-state button{align-self:end}.inline-state .field{min-width:0}.inline-error{font-size:12px;color:#932e37}
+.sheet .status-panel .inline-recall{grid-template-columns:minmax(0,1fr) minmax(90px,.55fr) auto}.inline-recall input{width:100%}@media(max-width:440px){.sheet .status-panel .inline-recall{grid-template-columns:minmax(0,1fr) minmax(90px,.65fr)}.inline-recall button{grid-column:1/-1;justify-self:start}}
 </style>
 <header><h1>CRM Lead</h1><p>Lead Credipass · Data creazione nel 2026 · Accesso riservato</p></header>
 <main><div class="surface"><div class="top"><div><h2 id="title"></h2><p id="description"></p></div><div class="contact-actions"><button type="button" id="import-open" hidden>Importa export Credipass</button><a href="ricerca-clienti.html">Torna all’archivio</a></div></div>
@@ -214,6 +215,10 @@ function render(){
  ${overview(lead)}<div class="sheet-content"><div>
  <section class="panel status-panel"><div class="head"><h3>Stato del lead</h3><button type="button" id="edit-lead">Modifica lead</button></div>
  ${editPermissions.state?`<form id="inline-state" class="inline-state"><div class="field"><label for="direct-state">Cambia stato</label><select id="direct-state">${editableStatusOptions()}</select></div><button type="submit">Salva stato</button></form><p id="state-error" class="inline-error" role="alert"></p>`:''}
+ ${editPermissions.recall?`<form id="inline-recall" class="inline-recall">
+ <div class="field"><label for="recall-day">Data recall</label><input id="recall-day" type="date" required></div>
+ <div class="field"><label for="recall-time">Ora</label><input id="recall-time" type="time" required></div>
+ <button type="submit">Salva recall</button></form><p id="recall-error" class="inline-error" role="alert"></p>`:''}
  ${linkedFascicolo(lead)}<details class="state-guide"><summary>Legenda stati</summary>${statusStrip(lead.state)}</details></section>
  <section class="panel identity"><h3>Identikit completo lead</h3><dl>
  ${identityField('Referente di arrivo',lead.receivedBy)}${identityField('Collega assegnato',lead.owner)}${identityField('Stato originale Credipass',lead.rawState||'—')}${identityField('Sottocanale',lead.subchannel||'—')}${identityField('Convenzione / Conv',lead.convention||'—')}${identityField('Network',lead.network||'—')}${identityField('Nominativo',lead.name)}${identityField('Telefono',lead.phone)}${identityField('Email',lead.email)}${identityField('Comune',lead.city)}
@@ -344,11 +349,49 @@ function wireLeadActions(lead){
    if(code!==undefined&&code!==(lead.crmState??lead.rawState))saveLeadEvent(lead,event.currentTarget,'state',code);
   };
  }
+ if(editPermissions.recall){
+  const current=recallDate(lead);
+  $('recall-day').value=current?.day||'';
+  $('recall-time').value=current?.time||'';
+  $('inline-recall').onsubmit=event=>{
+   event.preventDefault();
+   const day=$('recall-day').value,time=$('recall-time').value;
+   if(day&&time)saveRecall(lead,event.currentTarget,day+'T'+time);
+  };
+ }
  if(editPermissions.note)$('inline-note').onsubmit=event=>{
   event.preventDefault();
   const note=$('direct-note').value.trim();
   if(note)saveLeadEvent(lead,event.currentTarget,'note',note);
  };
+}
+function recallChanges(value){
+ const [day,time]=value.split('T');
+ return {
+  when:value?day.slice(8)+'/'+day.slice(5,7)+', '+time:'',
+  order:value?(Date.parse(day+'T'+time+'Z')-Date.UTC(2026,10,28))/28800000:null
+ };
+}
+async function saveRecall(lead,form,value){
+ const patch=recallChanges(value);
+ const button=form.querySelector('button[type="submit"]');
+ const error=$('recall-error');
+ error.textContent='';
+ if(!Number.isFinite(patch.order)){
+  error.textContent='Inserisci una data e un’ora valide.';
+  return;
+ }
+ button.disabled=true;
+ try{
+  await firebase.firestore().collection('crm_leads_2026').doc(String(lead.id)).update(patch);
+  const draft=selected===lead.id&&editPermissions.note?$('direct-note')?.value:'';
+  Object.assign(lead,patch);
+  render();
+  if(draft&&selected===lead.id&&$('direct-note'))$('direct-note').value=draft;
+  $('feedback').textContent='Recall programmato';
+ }catch{
+  error.textContent='Recall non salvato. Verifica i permessi o riprova.';
+ }finally{button.disabled=false}
 }
 async function saveLeadEvent(lead,form,kind,value){
  const button=form.querySelector('button[type="submit"]');
@@ -399,9 +442,7 @@ $('edit-form').onsubmit=async event=>{
  if(editPermissions.recall){
   const current=recallDate(lead),value=$('edit-recall').value;
   if(value!==(current?current.day+'T'+current.time:'')){
-   const [day,time]=value.split('T');
-   patch.when=value?day.slice(8)+'/'+day.slice(5,7)+', '+time:'';
-   patch.order=value?(Date.parse(day+'T'+time+'Z')-Date.UTC(2026,10,28))/28800000:null;
+   Object.assign(patch,recallChanges(value));
   }
  }
  $('edit-save').disabled=true;
