@@ -1,0 +1,282 @@
+<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CRM Lead · 20 anteprime</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f5;color:#142c33;font:15px/1.5 system-ui,sans-serif}header{background:#103139;color:white;padding:24px max(4vw,16px)}h1,h2,h3,p{margin:0}h1{font-size:29px}header p{color:#c9dedd}main{width:min(1420px,94vw);margin:20px auto;display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px}nav{display:grid;gap:5px;align-content:start}button,select,input{font:inherit;color:inherit;border:1px solid #a7bdbc;border-radius:8px;padding:8px 11px;background:white}button{cursor:pointer}button:hover{border-color:#14645a}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #12796e;outline-offset:2px}nav button{text-align:left;font-size:13px}button[aria-pressed=true],.primary{background:#14574f;color:white;border-color:#14574f}.surface,.panel,.card,.sheet{background:white;border:1px solid #cedbd9;border-radius:12px;padding:14px;min-width:0}.top,.tools,.head,.pills,.metrics{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.top,.head{justify-content:space-between}.top{margin-bottom:12px}.top p,.muted,small{color:#425c62}.tools{margin-bottom:12px}.tools input{flex:1;min-width:160px}.pills{margin-bottom:12px}.pill{display:inline-flex;border-radius:20px;padding:3px 9px;font-size:12px;font-weight:700;white-space:normal;background:var(--bg);color:var(--ink)}.metrics{margin-bottom:12px}.metrics button,.metrics span{display:grid;text-align:left;min-width:110px}.metrics strong{font-size:21px}.row{width:100%;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;text-align:left;border-left:4px solid var(--mark);margin:0 0 6px}.row strong{margin-right:5px}.row[aria-pressed=true]{background:#e4f4ee;color:#153d35;border-color:#357b70;border-left-color:var(--mark)}.cards,.groups,.split{display:grid;gap:9px;align-items:start}.cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}.cards .row{display:grid;justify-content:stretch;padding:12px}.groups{grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr))}.groups.linear{grid-template-columns:1fr}.split{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.panel h3{margin-bottom:8px;font-size:15px}.sheet{margin-top:12px}.split .sheet{margin-top:0}.sheet h3{font-size:15px;margin-top:13px}.sheet ol{padding-left:22px;margin:6px 0}.sheet li{padding:4px 0;overflow-wrap:anywhere}.sheet form{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.sheet input{flex:1;min-width:130px}.table{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:8px;border-bottom:1px solid #dce7e5;white-space:nowrap}td button{padding:5px 8px}.calendar{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px}.empty{color:#52696b;padding:8px 0}.compact .row{padding-block:5px}.focus .row:first-child{padding:15px}.mobile{display:none}@media(max-width:850px){main{grid-template-columns:1fr}nav{display:none}.mobile{display:block;width:100%;margin-bottom:10px}.split{grid-template-columns:1fr}}@media(max-width:440px){main{width:95vw}.surface{padding:10px}.tools>*{width:100%}}
+
+:root{--navy:#002d72;--gold:#c99700;--line:#d8e0eb}body{background:#f4f6f9;color:#21334f}header{background:var(--navy);border-bottom:4px solid var(--gold)}header p{color:#e3ebfa}.surface,.panel,.sheet{border-color:var(--line)}.surface{background:#f9fafc}button,select,input,textarea{border-color:#aab8cc}button[aria-pressed=true],.primary{background:var(--navy);border-color:var(--navy);color:white}.row[aria-pressed=true]{background:#e7eef9;color:var(--navy)}button:hover{border-color:var(--navy)}:is(button,select,input,textarea):focus-visible{outline:3px solid #a47200;outline-offset:2px}.sheet{padding:0;border-top:5px solid var(--gold);scroll-margin-top:15px}.sheet-header{padding:16px;background:#fff;border-bottom:1px solid var(--line);border-radius:8px 8px 0 0}.sheet h2,.sheet h3,.top h2,.panel h3{color:var(--navy)}.sheet-content{padding:14px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;align-items:start}.split .sheet-content{grid-template-columns:1fr}.sheet-content .panel{padding:12px}.sheet-content h3{margin:0 0 8px}.sheet-content h4{color:var(--navy);margin:10px 0 4px}.sheet-content .panel+.panel{margin-top:10px}.sheet-content .panel.timeline-panel{margin-top:0}.contact-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}.contact-actions a,.identity a{color:var(--navy);font-weight:650}.identity{border-top:4px solid var(--gold)}.identity dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:9px;margin:0}.identity dt,.field label{color:#50627b;font-size:12px;font-weight:700}.identity dd{margin:0;font-weight:600;overflow-wrap:anywhere}.sheet textarea{font:inherit;width:100%;min-height:105px;border:1px solid #aab8cc;border-radius:8px;padding:9px;resize:vertical}.sheet .note-form{display:grid}.note-form button{justify-self:start}.sheet .timeline{list-style:none;padding:0;margin:12px 0 0;max-height:390px;overflow:auto}.sheet .timeline li{background:#f5f8fc;border-left:3px solid var(--gold);border-radius:0 8px 8px 0;padding:8px 10px;margin-bottom:7px}.timeline strong{display:block;color:var(--navy)}.timeline p{white-space:pre-wrap}.timeline time,.timeline small{font-size:12px;color:#536580}.field{display:grid;gap:3px;min-width:0}.field input{width:100%;min-width:0}.status-panel form{align-items:end}.status-panel select{max-width:100%}.activity-form label{width:100%}.sheet form .field{flex:1}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}@media(max-width:670px){.sheet-content{grid-template-columns:1fr}}
+
+#layout.split{grid-template-columns:minmax(270px,.88fr) minmax(0,1.12fr);gap:14px}.split .sheet-content{grid-template-columns:1fr}.uniform-list .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,auto);align-items:start;gap:6px 9px;min-height:77px;padding:9px 10px}.uniform-list .row strong,.uniform-list .row small{display:block;overflow-wrap:anywhere}.uniform-list .row .pill{justify-self:end;text-align:right}.uniform-list .row .row-next{grid-column:1/-1}.status-strip{list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:0!important;margin:8px 0!important}.status-strip li{display:flex;align-items:center;justify-content:space-between;gap:4px;border:1px solid var(--line);border-radius:7px;padding:5px 7px}.status-strip li[aria-current]{border-color:var(--navy);background:#edf3fc}.status-strip small{font-weight:700}.dialog-form{display:grid;gap:12px}.dialog-head,.dialog-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}.dialog-head h2{color:var(--navy)}.dialog-actions{justify-content:flex-end;flex-wrap:wrap}.dialog-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.dialog-grid select{width:100%}dialog{width:min(94vw,570px);border:1px solid var(--line);border-top:5px solid var(--gold);border-radius:14px;padding:18px;color:#21334f}dialog::backdrop{background:#10233c88}.dialog-form textarea{width:100%;min-height:155px;border:1px solid #aab8cc;border-radius:8px;padding:9px;font:inherit;resize:vertical}.primary-link{display:inline-block;background:var(--navy);color:white;border-radius:8px;padding:8px 11px;text-decoration:none}.primary-link[aria-disabled=true]{opacity:.55}.wa-button{color:#145b40;font-weight:700}.dialog-hint{font-size:13px;color:#405571}@media(max-width:850px){#layout.split{grid-template-columns:1fr}}@media(max-width:430px){.dialog-grid,.status-strip{grid-template-columns:1fr}}
+
+.sheet .contact-actions{align-items:center;gap:6px}.sheet .contact-actions a,.sheet .contact-actions button,.sheet .status-panel form button{display:inline-flex;align-items:center;gap:5px;min-height:33px;padding:5px 8px;font-size:12px;line-height:1.25;border:1px solid #c5d1e1;border-radius:7px;text-decoration:none}.sheet .wa-button svg{width:17px;height:17px;flex:none}.sheet .wa-button{background:#e9f8ef;border-color:#a4d8bb;color:#125e3e}.sheet .status-panel form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px}.sheet .status-panel select,.sheet .status-panel input{height:33px;min-width:0;padding:4px 7px;font-size:13px}.state-guide{margin:8px 0;font-size:12px}.state-guide summary{cursor:pointer;color:var(--navy)}.state-guide .status-strip{display:flex;flex-wrap:wrap}.state-guide .status-strip li{padding:0;border:0;background:none}.state-guide .status-strip small{display:none}.overview{margin:12px 14px 0;padding:10px 12px}.overview h3{margin:0 0 7px}.overview dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr));gap:8px;margin:0}.overview dt{color:#50627b;font-size:11px;font-weight:700}.overview dd{margin:2px 0 0;font-size:12px;font-weight:650;overflow-wrap:anywhere}.overview .overdue{color:#932e37}.sheet .conversion{margin-top:9px}.sheet .conversion .primary{font-size:12px;padding:5px 8px;min-height:33px}
+.overview .contact-outcome{grid-column:1/-1;border-top:1px solid var(--line);padding-top:7px}.overview .contact-outcome dd{white-space:pre-wrap;font-weight:500}
+main{display:block;width:min(1420px,94vw)}
+
+.sheet .identity dl{grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));column-gap:16px;row-gap:9px}
+.sheet .identity dl>div{min-width:0;border-bottom:1px solid #edf1f6;padding-bottom:5px}
+.sheet .identity dt{white-space:nowrap}
+.sheet .identity dd{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet .identity dd:focus{overflow-x:auto;text-overflow:clip;outline:2px solid var(--navy);outline-offset:2px}
+.pill{display:inline-block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;border:1px solid var(--mark);border-radius:7px;vertical-align:middle}
+.uniform-list .row{grid-template-columns:minmax(0,1fr) minmax(0,46%)}
+.uniform-list .row>.pill{max-width:100%}
+.uniform-list .row strong,.uniform-list .row small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet-header .head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,42%)}
+.sheet-header .head h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet-header .head .pill{justify-self:end}
+
+.recall-board{margin-bottom:15px;border:1px solid var(--line);border-top:3px solid var(--gold);border-radius:10px;background:white;padding:12px}
+.recall-board h2{font-size:17px;color:var(--navy);margin-bottom:8px}
+.recall-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.recall-group{min-width:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.recall-group h3{display:flex;justify-content:space-between;align-items:center;gap:5px;padding:5px 8px;background:var(--recall-bg);color:var(--recall-ink);font-size:13px}
+.recall-group h3 strong{font-size:18px}.recall-group ul{list-style:none;margin:0;padding:0}
+.recall-group li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center;padding:4px 7px;border-top:1px solid #edf1f6}
+.recall-name{display:grid;min-width:0;text-align:left;border:0;padding:2px 0;background:transparent;color:var(--navy)}
+.recall-name strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.recall-name small{font-size:11px}.recall-actions{display:flex;gap:4px}
+.recall-actions :is(a,button){display:inline-flex;align-items:center;justify-content:center;width:29px;height:29px;padding:0;border:1px solid #c5d1e1;border-radius:6px;color:var(--navy);text-decoration:none;background:white}
+.recall-actions svg{width:16px;height:16px;color:#126143}.recall-group details,.recall-empty{padding:6px 8px;font-size:12px}.recall-group summary{cursor:pointer;color:var(--navy)}
+@media(max-width:760px){.recall-grid{grid-template-columns:1fr}}
+.recall-filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:9px}.recall-filters select{max-width:100%;font-size:13px;padding:4px 8px}
+</style>
+<header><h1>CRM Lead</h1><p>Lead Credipass · Data creazione nel 2026 · Accesso riservato</p></header>
+<main><div class="surface"><div class="top"><div><h2 id="title"></h2><p id="description"></p></div><a href="ricerca-clienti.html">Torna all’archivio</a></div>
+<div class="tools"><input id="search" type="search" placeholder="Cerca nome, telefono, email o collega" aria-label="Cerca lead"><select id="filter" aria-label="Filtra per stato"></select></div>
+<div id="feedback" class="sr" role="status"></div><section id="recall-board" class="recall-board" aria-label="Recall dei lead"></section><div id="layout"><div><div id="pager" class="tools" aria-label="Pagine lead"></div><div id="results"></div></div><section id="sheet" class="sheet" aria-label="Scheda lead"></section></div>
+</div></main>
+<dialog id="wa-dialog" aria-labelledby="wa-title"><div class="dialog-form">
+<div class="dialog-head"><h2 id="wa-title">Messaggio WhatsApp</h2><button type="button" id="close-wa" aria-label="Chiudi">×</button></div>
+<p id="wa-recipient"></p>
+<div class="pills"><button type="button" id="wa-template" aria-pressed="true">Testo preimpostato</button><button type="button" id="wa-free" aria-pressed="false">Messaggio libero</button></div>
+<div class="field"><label for="wa-message">Messaggio</label><textarea id="wa-message" maxlength="4000"></textarea></div>
+<p class="dialog-hint" id="wa-hint"></p>
+<div class="dialog-actions"><a class="primary-link" id="wa-open" target="_blank" rel="noopener noreferrer" aria-disabled="true">Apri WhatsApp</a></div>
+</div></dialog>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="/main/config/firebase.js"></script>
+<script>
+
+const stateGroups=[["Nuovi", [["", "Nuovo"], ["VERIFICA", "Verifica CAP o provincia"], ["VERIFICATO", "Residenza verificata"], ["CC-APP", "Appuntamento fissato dal Contact Center"], ["CC-INT", "Interessato al contatto con il promotore"]]], ["Assegnati al referente", [["CC-ASSREF", "Assegnato al referente"], ["REF-REC", "Recall"], ["ASSREF", "In attesa di riscontro del referente"]]], ["In lavorazione", [["CALLCENTER", "In lavorazione al Call Center"], ["REF-APP", "Fissato appuntamento"], ["REF-INT", "Cliente interessato"], ["REF-PREV", "Preventivo proposto"], ["REF-PRA", "Pratica caricata"], ["REF-CT", "Contratto chiuso"], ["FUORIZONA", "Fuori zona · da riassegnare"]]], ["Magazzino", [["PREV", "Pratica a preventivo"], ["PRA", "Pratica in magazzino"]]], ["Contratti", [["CT", "Pratica a contratto"]]], ["Declinati", [["REF-NOINT", "Non interessato"], ["NOFIN", "Non finanziabile"], ["IMPCON", "Impossibile contattare"], ["LEAD2", "Lead duplicato"]]], ["Altri stati dell’export", [["REC-LONG", "Long recall"], ["ATTDOC", "ATTDOC"], ["DECL", "Declinato"], ["DELIB", "DELIB"], ["DUPL", "DUPL"], ["DUPL-A", "DUPL-A"], ["NOLAV", "Non lavorato"]]], ["CRM", [["CRM-CONS", "Consulenza effettuata"]]]];
+const stateColors=[['#e0efff','#174c80','#4683be'],['#e0efff','#174c80','#4683be'],['#eee6fb','#57367f','#8b69b5'],['#ffebd6','#854419','#ca8045'],['#d9f3e6','#145b40','#319172'],['#fce4e7','#892c3c','#be5263'],['#edf0f3','#394a5a','#7e8c9a'],['#dbf2f4','#155661','#32818d']];
+const badgePalettes={
+ red:['#ff4034','#31100c'], assigned:['#dc2e41','#fff'], amber:['#ffbe00','#171000'],
+ cyan:['#00bdf2','#002d56'], teal:['#0088ac','#fff'], purple:['#7c67ef','#18103e'],
+ charcoal:['#343a40','#fff'], beige:['#a49263','#211a0d'], cream:['#f9e9d5','#211a0d'],
+ white:['#fff','#20262e','#aab8cc'], green:['#347f32','#fff'], mint:['#55df96','#103b27'],
+};
+const badgeByCode={
+ 'ASSREF':'assigned','CC-ASSREF':'assigned','CC-APP':'amber','CC-INT':'amber','REF-REC':'amber',
+ 'REF-APP':'cyan','REF-INT':'cyan','ATTDOC':'cyan','CALLCENTER':'teal','REC-LONG':'purple',
+ 'REF-NOINT':'charcoal','NOFIN':'charcoal','IMPCON':'charcoal','LEAD2':'charcoal',
+ 'DUPL':'charcoal','DUPL-A':'white','NOLAV':'charcoal','DECL':'charcoal','FUORIZONA':'charcoal',
+ 'VERIFICA':'cream','VERIFICATO':'cream','PREV':'beige','PRA':'beige','DELIB':'white','CT':'green',
+ 'CRM-CONS':'mint'
+};
+const states=stateGroups.flatMap(([,entries],i)=>entries.map(([code,label])=>{
+ const palette=badgePalettes[badgeByCode[code]];
+ const colors=palette?[palette[0],palette[1],palette[2]||palette[0]]:stateColors[i];
+ return [label,...colors,code];
+}));
+const conversionState=states.findIndex(state=>state[4]==='CRM-CONS');
+const recallState=states.findIndex(state=>state[4]==='REF-REC');
+const leads=[];
+const activityTypes=['Nota interna','Chiamata','Tentativo di contatto','Appuntamento','Messaggio','Esito del contatto'];
+const $=id=>document.getElementById(id);
+const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const money=value=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(value);
+const field=(label,value)=>'<div><dt>'+label+'</dt><dd title="'+esc(value)+'">'+esc(value)+'</dd></div>';
+const identityField=(label,value)=>'<div><dt>'+label+'</dt><dd tabindex="0" title="'+esc(value)+'">'+esc(value)+'</dd></div>';
+function eventFor(lead,type,body){
+ const date=new Intl.DateTimeFormat('it-IT',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Rome'}).format(new Date());
+ return {type,body,author:lead.owner,date};
+}
+const waLogo='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2a9.84 9.84 0 0 0-8.51 14.78L2.1 22l5.34-1.4A9.9 9.9 0 1 0 12.04 2Zm0 18a8.1 8.1 0 0 1-4.13-1.13l-.3-.18-3.17.83.85-3.08-.2-.32A8.2 8.2 0 1 1 12.04 20Zm4.48-6.13c-.25-.12-1.46-.72-1.69-.8s-.39-.12-.56.13c-.16.24-.64.8-.78.97-.14.16-.29.18-.54.06-.25-.13-1.05-.39-1.99-1.23a7.46 7.46 0 0 1-1.38-1.72c-.14-.25 0-.38.11-.5.11-.12.25-.29.37-.43.13-.14.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.13-.56-1.34-.77-1.83-.2-.49-.4-.42-.55-.43h-.47c-.17 0-.43.06-.66.31-.23.25-.87.85-.87 2.08s.9 2.42 1.02 2.58c.13.17 1.76 2.69 4.27 3.77.59.26 1.06.41 1.42.53.6.19 1.15.16 1.59.1.48-.08 1.46-.6 1.67-1.18.2-.58.2-1.08.14-1.19-.06-.1-.22-.16-.47-.29Z"/></svg>';
+function overview(lead){
+ const last=lead.events.find(event=>['Chiamata','Tentativo di contatto','Appuntamento','Messaggio','Esito del contatto'].includes(event.type));
+ const activity=recallDate(lead);
+ const overdue=activity&&activity.day<new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const next=lead.when?(overdue?'Scaduta · ':'')+lead.when:'Da programmare';
+ return `<section class="panel overview"><h3>Quadro operativo</h3><dl>
+ ${field('Ultimo contatto',last?last.type+' · '+last.date:'Da registrare')}
+ <div><dt>Prossima attività</dt><dd class="${overdue?'overdue':''}">${esc(next)}</dd></div>
+ ${field('Consulenza',lead.link?'Scheda '+lead.link:'Da effettuare')}
+ <div class="contact-outcome"><dt>Esito dell’ultimo contatto</dt><dd>${esc(last?.body||'Nessun esito registrato')}</dd></div>
+ </dl></section>`;
+}
+const timeline=events=>events.map(e=>`<li><time>${esc(e.date)}</time><strong>${esc(e.type)}</strong><p>${esc(e.body)}</p><small>${esc(e.author)}</small></li>`).join('');
+const num=i=>String(i+1).padStart(2,'0');
+const stateOption=([code,label])=>'<option value="'+states.findIndex(state=>state[4]===code)+'">'+esc(label)+(code&&code!=='CRM-CONS'&&code!==label?' · '+esc(code):'')+'</option>';
+const options=stateGroups.map(([group,entries])=>'<optgroup label="'+esc(group)+'">'+entries.map(stateOption).join('')+'</optgroup>').join('');
+const paint=i=>{const [,bg,ink,mark]=states[i];return '--bg:'+bg+';--ink:'+ink+';--mark:'+mark};
+const pill=i=>'<span class="pill" style="'+paint(i)+'" title="'+esc(states[i][0])+'">'+esc(states[i][0])+'</span>';
+const leadPill=l=>pill(l.state);
+const statusStrip=current=>stateGroups.map(([label,entries])=>'<h4>'+esc(label)+'</h4><ul class="status-strip">'+entries.map(([code])=>{const i=states.findIndex(state=>state[4]===code);return '<li'+(i===current?' aria-current="true"':'')+'>'+pill(i)+'</li>'}).join('')+'</ul>').join('');
+let page=0,selected,showConsultation=false;
+const recallFilters={receivedBy:'',owner:''};
+$('filter').innerHTML='<option value="">Tutti gli stati</option>'+options;
+function row(l){
+ const identity=`<span><strong title="${esc(l.name)}">${esc(l.name)}</strong><small>${esc(l.phone)} · Assegnato a ${esc(l.owner)}</small></span>`;
+ return `<button class="row" style="${paint(l.state)}" data-lead="${l.id}" aria-pressed="${selected===l.id}">${identity}${leadPill(l)}<small class="row-next">${esc(l.source)} · ${esc(l.when||l.link||'Ricevuto il '+l.created)}</small></button>`;
+}
+function list(items){return items.length?items.map(row).join(''):'<p class="empty">Nessun lead in questa vista.</p>'}
+function recallDate(lead){
+ if(!lead.when||!Number.isFinite(lead.order))return null;
+ const date=new Date(Date.UTC(2026,10,28)+Math.floor(lead.order/3)*86400000);
+ const day=date.toISOString().slice(0,10),time=lead.when.split(', ')[1]||'';
+ return {lead,day,time,label:day.split('-').reverse().join('/')+' · '+time};
+}
+function recallRow({lead,time,label}){
+ const number=lead.phone?phoneDigits(lead.phone):'';
+ const actions=/^[0-9]{8,15}$/.test(number)?`<div class="recall-actions"><a href="tel:+${number}" aria-label="Chiama ${esc(lead.name)}" title="Chiama">☎</a><button type="button" data-recall-wa="${lead.id}" aria-label="WhatsApp a ${esc(lead.name)}" title="WhatsApp">${waLogo}</button></div>`:'';
+ return `<li><button type="button" class="recall-name" data-recall-lead="${lead.id}" title="${esc(lead.name)}"><strong>${esc(lead.name)}</strong><small>${esc(label)}</small></button>${actions}</li>`;
+}
+function renderRecalls(){
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const filterControls=[['receivedBy','Referente di arrivo'],['owner','Collega assegnato']].map(([key,label])=>{
+  const names=[...new Set(leads.map(lead=>lead[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'it'));
+  return `<div class="field"><label for="recall-${key}">${label}</label><select id="recall-${key}" data-recall-filter="${key}"><option value="">Tutti</option>${names.map(name=>`<option value="${esc(name)}"${name===recallFilters[key]?' selected':''}>${esc(name)}</option>`).join('')}</select></div>`;
+ }).join('');
+ const entries=leads.filter(lead=>Object.entries(recallFilters).every(([key,name])=>!name||lead[key]===name)).map(recallDate).filter(Boolean).sort((a,b)=>(a.day+a.time).localeCompare(b.day+b.time));
+ const buckets=[
+  ['Scaduti','#fbe5e8','#922034',entries.filter(item=>item.day<today)],
+  ['In scadenza oggi','#fff0bf','#634800',entries.filter(item=>item.day===today)],
+  ['Programmati','#e2f4e5','#235b2a',entries.filter(item=>item.day>today)]
+ ];
+ $('recall-board').innerHTML='<h2>Recall dei lead</h2><div class="recall-filters">'+filterControls+'</div><div class="recall-grid">'+buckets.map(([title,bg,ink,items])=>`<section class="recall-group" style="--recall-bg:${bg};--recall-ink:${ink}"><h3>${title}<strong>${items.length}</strong></h3>
+ ${items.length?'<ul>'+items.slice(0,4).map(recallRow).join('')+'</ul>':'<p class="recall-empty">Nessun richiamo</p>'}
+ ${items.length>4?`<details><summary>Mostra gli altri ${items.length-4}</summary><ul>${items.slice(4).map(recallRow).join('')}</ul></details>`:''}</section>`).join('')+'</div>';
+}
+$('recall-board').onchange=event=>{
+ const key=event.target.dataset.recallFilter;
+ if(!Object.hasOwn(recallFilters,key))return;
+ recallFilters[key]=event.target.value;
+ renderRecalls();
+ $('recall-'+key).focus();
+};
+$('recall-board').onclick=event=>{
+ const button=event.target.closest('[data-recall-lead],[data-recall-wa]');
+ if(!button)return;
+ const id=Number(button.dataset.recallLead||button.dataset.recallWa);
+ if(button.dataset.recallWa){openWhatsApp(leads.find(lead=>lead.id===id));return}
+ $('search').value='';
+ $('filter').value='';
+ selected=id;
+ page=Math.floor(leads.findIndex(lead=>lead.id===id)/35);
+ showConsultation=false;
+ render();
+ $('person').focus();
+ $('sheet').scrollIntoView({block:'start'});
+};
+function render(){
+ renderRecalls();
+ const query=$('search').value.trim().toLowerCase(),filter=$('filter').value;
+ const all=leads.filter(l=>[l.name,l.source,l.owner,l.receivedBy,l.phone,l.email,l.external,l.rawState,states[l.state][0]].join(' ').toLowerCase().includes(query)||(/^[+0-9 ().-]+$/.test(query)&&/\d/.test(query)&&l.phone.replace(/\D/g,'').includes(query.replace(/\D/g,''))));
+ let items=all.filter(l=>filter===''||l.state===Number(filter));
+ const total=items.length;
+ const pageCount=Math.max(1,Math.ceil(total/35));
+ page=Math.min(page,pageCount-1);
+ $('pager').innerHTML=total?`<button type="button" id="prev-page" ${page===0?'disabled':''}>Precedente</button><small>${page*35+1}–${Math.min((page+1)*35,total)} di ${total}</small><button type="button" id="next-page" ${page===pageCount-1?'disabled':''}>Successiva</button>`:'';
+ if(total){
+  $('prev-page').onclick=()=>{page--;render()};
+  $('next-page').onclick=()=>{page++;render()};
+ }
+ items=items.slice(page*35,(page+1)*35);
+ const lead=items.find(l=>l.id===selected)||items[0];
+ selected=lead?.id;
+ $('title').textContent='Lead 2026';
+ $('description').textContent='Cerca un lead e apri il fascicolo.';
+ $('layout').className='split';
+ $('results').innerHTML='<div class="uniform-list">'+list(items)+'</div>';
+ $('sheet').hidden=!lead;
+ if(!lead)return;
+ $('sheet').innerHTML=`<div class="sheet-header"><div class="head"><h2 id="person" tabindex="-1" title="${esc(lead.name)}">Fascicolo lead · ${esc(lead.name)}</h2>${leadPill(lead)}</div>
+ <p class="muted">Ricevuto da <strong>${esc(lead.receivedBy)}</strong> · Assegnato a <strong>${esc(lead.owner)}</strong> · ${lead.created}</p>
+ <div class="contact-actions">${lead.phone?`<a href="tel:+${phoneDigits(lead.phone)}">Chiama ${esc(lead.phone)}</a>`:''}${lead.email?`<a href="mailto:${encodeURIComponent(lead.email)}">Invia email</a>`:''}<button type="button" class="wa-button" id="whatsapp">${waLogo} WhatsApp</button></div></div>
+ ${overview(lead)}<div class="sheet-content"><div>
+ <section class="panel status-panel"><h3>Stato del lead</h3><details class="state-guide"><summary>Legenda stati</summary>${statusStrip(lead.state)}</details></section>
+ <section class="panel identity"><h3>Identikit completo lead</h3><dl>
+ ${identityField('Referente di arrivo',lead.receivedBy)}${identityField('Collega assegnato',lead.owner)}${identityField('Stato originale Credipass',lead.rawState||'—')}${identityField('Sottocanale',lead.subchannel||'—')}${identityField('Convenzione / Conv',lead.convention||'—')}${identityField('Network',lead.network||'—')}${identityField('Nominativo',lead.name)}${identityField('Telefono',lead.phone)}${identityField('Email',lead.email)}${identityField('Comune',lead.city)}
+ ${identityField('Canale',lead.source)}${identityField('Agenzia / segnalatore',lead.agency)}${identityField('ID Credipass',lead.external)}${identityField('Data arrivo',lead.created)}
+ ${identityField('Prodotto richiesto',lead.product)}${identityField('Importo indicativo',lead.amount===null?'—':money(lead.amount))}${identityField('Fascia di contatto',lead.preference)}${identityField('Luogo appuntamento',lead.appointment)}
+ </dl></section></div>
+ <section class="panel timeline-panel"><h3>Note interne e timeline lead</h3>
+ <ol class="timeline" aria-label="Storico attività">${timeline(lead.events)}</ol></section></div>`;
+ $('whatsapp').onclick=()=>openWhatsApp(lead);
+}
+function phoneDigits(value){
+ const digits=value.replace(/[^0-9]/g,'');
+ if(value.startsWith('+'))return digits;
+ if(digits.startsWith('00'))return digits.slice(2);
+ return '39'+digits;
+}
+const template="Buongiorno, siamo dell’agenzia Credipass. Abbiamo provato a contattarla senza successo in merito alla richiesta che ci ha inviato tramite uno dei nostri canali. Volevamo proporle una consulenza gratuita e senza impegno. Se le fa piacere, ci indichi quando possiamo richiamarla. Grazie!";
+let waLead;
+function updateWhatsApp(){
+ const text=$('wa-message').value.trim(),link=$('wa-open');
+ const demo=!waLead.manual&&!waLead.imported;
+ const enabled=!demo&&waLead.phone&&/^\d{8,15}$/.test(phoneDigits(waLead.phone))&&Boolean(text);
+ link.setAttribute('aria-disabled',String(!enabled));
+ if(enabled)link.href='https://wa.me/'+phoneDigits(waLead.phone)+'?text='+encodeURIComponent(text);
+ else link.removeAttribute('href');
+ $('wa-hint').textContent=demo?'Numero dimostrativo. Aggiungi un lead con un numero reale per aprire la chat.':!waLead.phone?'Nessun cellulare presente nell’export.':'WhatsApp si apre con il testo pronto. L’invio si fa dalla chat.';
+}
+function setMessage(useTemplate){
+ $('wa-template').setAttribute('aria-pressed',String(useTemplate));
+ $('wa-free').setAttribute('aria-pressed',String(!useTemplate));
+ $('wa-message').value=useTemplate?template:'';
+ updateWhatsApp();
+ $('wa-message').focus();
+}
+function openWhatsApp(lead){
+ waLead=lead;
+ $('wa-recipient').textContent=lead.name+' · '+lead.phone;
+ $('wa-dialog').showModal();
+ setMessage(true);
+}
+$('close-wa').onclick=()=>$('wa-dialog').close();
+$('wa-template').onclick=()=>setMessage(true);
+$('wa-free').onclick=()=>setMessage(false);
+$('wa-message').oninput=updateWhatsApp;
+$('results').onclick=e=>{const button=e.target.closest('[data-lead]');if(button){selected=Number(button.dataset.lead);showConsultation=false;render();$('person').focus();$('sheet').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}};
+$('search').oninput=$('filter').onchange=()=>{page=0;render()};
+async function loadLeads(){
+ $('title').textContent='Lead 2026';
+ $('description').textContent='Caricamento dei lead autorizzati…';
+ const user=await new Promise((resolve,reject)=>{
+  const unsubscribe=firebase.auth().onAuthStateChanged(value=>{unsubscribe();resolve(value)},reject);
+ });
+ if(!user){location.replace('/main/login-consulente.html?return='+encodeURIComponent(location.pathname));return;}
+ firebase.auth().onAuthStateChanged(current=>{
+  if(current?.uid===user.uid)return;
+  leads.length=0;
+  render();
+  location.replace('/main/login-consulente.html?return='+encodeURIComponent(location.pathname));
+ });
+ const db=firebase.firestore();
+ const profile=(await db.collection('consulenti').doc(user.uid).get({source:'server'})).data();
+ if(!profile||profile.attivo===false)throw Error('Accesso al CRM non autorizzato.');
+ const ids=new Set();
+ if(['consulente','responsabile'].includes(profile.ruolo))ids.add(user.uid);
+ if(['responsabile','segreteria'].includes(profile.ruolo)){
+  for(const id of profile.collaboratori_visibili||[])if(id!==user.uid)ids.add(id);
+ }
+ const snapshots=await Promise.all([...ids].map(id=>db.collection('crm_leads_2026').where('owner_uid','==',id).get({source:'server'})));
+ if(firebase.auth().currentUser?.uid!==user.uid)return;
+ for(const snapshot of snapshots)for(const doc of snapshot.docs){
+  const lead=doc.data();
+  lead.state=states.findIndex(state=>state[4]===lead.rawState);
+  if(lead.state<0)continue;
+  lead.order??=Infinity;
+  leads.push(lead);
+ }
+ leads.sort((a,b)=>b.createdKey.localeCompare(a.createdKey));
+ selected=leads[0]?.id;
+ render();
+}
+loadLeads().catch(error=>{
+ $('description').textContent=error.code==='permission-denied'?'Accesso al CRM non autorizzato.':'Impossibile caricare i lead. Ricarica la pagina per riprovare.';
+ $('sheet').hidden=true;
+});
+
+</script></html>

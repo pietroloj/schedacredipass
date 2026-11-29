@@ -29,6 +29,14 @@ service cloud.firestore {
   match /mail_banche/{id} {allow read: if staff();allow write: if false;}
   match /mail_domini_da_verificare/{id} {allow read: if admin();allow write: if false;}
   match /mail_da_associare/{id} {allow read: if admin();allow write: if false;}
+  match /crm_leads_2026/{leadId} {
+   allow read: if staff() && (
+    (profile().ruolo in ['consulente','responsabile'] && resource.data.owner_uid == request.auth.uid) ||
+    (profile().ruolo in ['responsabile','segreteria'] && resource.data.owner_uid in profile().get('collaboratori_visibili',[]) &&
+     (profile().ruolo != 'segreteria' || resource.data.owner_uid != request.auth.uid))
+   );
+   allow write: if false;
+  }
   match /{document=**} {allow read,write: if false;}
  }
 }
