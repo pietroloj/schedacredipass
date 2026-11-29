@@ -30,12 +30,27 @@ service cloud.firestore {
   match /mail_domini_da_verificare/{id} {allow read: if admin();allow write: if false;}
   match /mail_da_associare/{id} {allow read: if admin();allow write: if false;}
   match /crm_leads_2026/{leadId} {
-   allow read: if staff() && (
-    (profile().ruolo in ['consulente','responsabile'] && resource.data.owner_uid == request.auth.uid) ||
-    (profile().ruolo in ['responsabile','segreteria'] && resource.data.owner_uid in profile().get('collaboratori_visibili',[]) &&
-     (profile().ruolo != 'segreteria' || resource.data.owner_uid != request.auth.uid))
-   );
-   allow write: if false;
+   function leadVisible() {
+    return staff() && (
+     (profile().ruolo in ['consulente','responsabile'] && resource.data.owner_uid == request.auth.uid) ||
+     (profile().ruolo in ['responsabile','segreteria'] && resource.data.owner_uid in profile().get('collaboratori_visibili',[]) &&
+      (profile().ruolo != 'segreteria' || resource.data.owner_uid != request.auth.uid))
+    );
+   }
+   function shortText(key, max) {
+    let value = request.resource.data.get(key, '');
+    return value is string && value.size() <= max;
+   }
+   allow read: if leadVisible();
+   allow update: if leadVisible() &&
+    changes().hasOnly(['name','phone','email','city','product','source','agency','crmState','when','order']) &&
+    shortText('name',150) && shortText('phone',40) && shortText('email',160) &&
+    shortText('city',150) && shortText('product',120) && shortText('source',150) && shortText('agency',150) &&
+    shortText('when',30) && shortText('crmState',30) &&
+    (request.resource.data.get('order',null) == null || request.resource.data.order is number) &&
+    (can('cambia_stato') || !changes().hasAny(['crmState'])) &&
+    (can('gestisce_reminder') || !changes().hasAny(['when','order']));
+   allow create, delete: if false;
   }
   match /{document=**} {allow read,write: if false;}
  }
