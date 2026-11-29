@@ -508,7 +508,7 @@ async function loadLeads(initial=true){
  if(!profile||profile.attivo===false)throw Error('Accesso al CRM non autorizzato.');
  activeUser=user.uid;
  activeName=profile.nome+' '+profile.cognome;
- $('import-open').hidden=!['responsabile','segreteria'].includes(profile.ruolo);
+ $('import-open').hidden=!['consulente','responsabile','segreteria'].includes(profile.ruolo);
  editPermissions={note:profile.permessi?.modifica_timeline!==false,confirm:['responsabile','segreteria'].includes(profile.ruolo),state:profile.permessi?.cambia_stato!==false,recall:profile.permessi?.gestisce_reminder!==false};
  const ids=new Set();
  if(['consulente','responsabile'].includes(profile.ruolo))ids.add(user.uid);

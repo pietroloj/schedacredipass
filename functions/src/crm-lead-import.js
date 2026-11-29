@@ -128,11 +128,11 @@ exports.importaLeadCredipass2026=onCall({region:'us-central1',timeoutSeconds:540
   const db=admin.firestore(),uid=request.auth.uid;
   const profiles=await db.collection('consulenti').get();
   const caller=profiles.docs.find(doc=>doc.id===uid)?.data();
-  if (!caller||caller.attivo===false||!['responsabile','segreteria'].includes(caller.ruolo)) {
-    throw new HttpsError('permission-denied','Importazione riservata a responsabile e segreteria.');
+  if (!caller||caller.attivo===false||!['consulente','responsabile','segreteria'].includes(caller.ruolo)) {
+    throw new HttpsError('permission-denied','Il profilo non è abilitato a importare lead.');
   }
-  const scope=new Set(Array.isArray(caller.collaboratori_visibili)?caller.collaboratori_visibili:[]);
-  if(caller.ruolo==='responsabile')scope.add(uid);
+  const scope=new Set(caller.ruolo!=='consulente'&&Array.isArray(caller.collaboratori_visibili)?caller.collaboratori_visibili:[]);
+  if(caller.ruolo!=='segreteria')scope.add(uid);
   else scope.delete(uid);
   const people=new Map();
   for(const doc of profiles.docs){
