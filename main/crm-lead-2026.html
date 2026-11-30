@@ -42,23 +42,38 @@ main{display:block;width:min(1420px,94vw)}
 .inline-note textarea{min-height:75px}.inline-note .field{flex-basis:100%}.inline-note button,.inline-state button{align-self:end}.inline-state .field{min-width:0}.inline-error{font-size:12px;color:#932e37}
 .sheet .status-panel .inline-recall{grid-template-columns:minmax(0,1fr) minmax(90px,.55fr) auto}.inline-recall input{width:100%}@media(max-width:440px){.sheet .status-panel .inline-recall{grid-template-columns:minmax(0,1fr) minmax(90px,.65fr)}.inline-recall button{grid-column:1/-1;justify-self:start}}
 .crm-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sheet .status-panel .lead-status-form{grid-template-columns:minmax(0,1fr) minmax(90px,.55fr) auto}.lead-status-choice{grid-column:1/-1}.lead-status-form input{width:100%}#new-lead-dialog{width:min(94vw,720px)}@media(max-width:440px){.sheet .status-panel .lead-status-form{grid-template-columns:minmax(0,1fr) minmax(90px,.65fr)}.lead-status-form button{grid-column:1/-1;justify-self:start}}
 </style>
 <header class="crm-header"><h1>CRM Lead</h1><div id="crm-user-menu"></div></header>
-<main><div class="surface"><div class="top"><div><h2 id="title"></h2><p id="description"></p><p class="muted" id="daily-export-result" role="status"></p></div><div class="contact-actions"><button type="button" class="primary" id="new-lead-open" hidden>+ Nuovo lead</button><button type="button" id="import-open" hidden>Importa export Credipass</button><button type="button" id="daily-export" hidden>Esporta modifiche di oggi</button><a href="ricerca-clienti.html">Torna all’archivio</a></div></div>
+<main><div class="surface"><div class="top"><div><h2 id="title"></h2><p id="description"></p></div><div class="contact-actions"><button type="button" class="primary" id="new-lead-open" hidden>+ Nuovo lead</button><button type="button" id="import-open" hidden>Importa export Credipass</button><button type="button" id="daily-export" hidden>Esporta modifiche</button><a href="ricerca-clienti.html">Torna all’archivio</a></div></div>
 <div class="tools"><input id="search" type="search" placeholder="Cerca nome, telefono, email o collega" aria-label="Cerca lead"><select id="filter" aria-label="Filtra per stato"></select><label class="review-toggle"><input type="checkbox" id="review-only"> Da verificare <span id="review-count"></span></label></div>
 <div id="feedback" class="sr" role="status"></div><section id="recall-board" class="recall-board" aria-label="Recall dei lead"></section><div id="layout"><div><div id="pager" class="tools" aria-label="Pagine lead"></div><div id="results"></div></div><section id="sheet" class="sheet" aria-label="Scheda lead"></section></div>
 </div></main>
 <dialog id="new-lead-dialog" aria-labelledby="new-lead-title"><form id="new-lead-form" class="dialog-form">
 <div class="dialog-head"><h2 id="new-lead-title">Nuovo lead</h2><button type="button" id="new-lead-close" aria-label="Chiudi">×</button></div>
 <div class="dialog-grid">
-<div class="field"><label for="new-lead-name">Nominativo</label><input id="new-lead-name" required maxlength="150"></div>
+<div class="field"><label for="new-lead-first">Nome</label><input id="new-lead-first" required maxlength="74" autocomplete="given-name"></div>
+<div class="field"><label for="new-lead-last">Cognome</label><input id="new-lead-last" required maxlength="75" autocomplete="family-name"></div>
 <div class="field"><label for="new-lead-phone">Telefono</label><input id="new-lead-phone" type="tel" maxlength="40"></div>
 <div class="field"><label for="new-lead-email">Email</label><input id="new-lead-email" type="email" maxlength="160"></div>
 <div class="field"><label for="new-lead-source">Provenienza</label><input id="new-lead-source" maxlength="150" placeholder="Es. Agenzia immobiliare"></div>
+<div class="field"><label for="new-lead-city">Comune e provincia</label><input id="new-lead-city" maxlength="150"></div>
+<div class="field"><label for="new-lead-subchannel">Sottocanale</label><input id="new-lead-subchannel" maxlength="150"></div>
+<div class="field"><label for="new-lead-agency">Agenzia / segnalatore</label><input id="new-lead-agency" maxlength="150"></div>
+<div class="field"><label for="new-lead-product">Prodotto richiesto</label><input id="new-lead-product" maxlength="120"></div>
+<div class="field"><label for="new-lead-amount">Importo indicativo (€)</label><input id="new-lead-amount" type="number" min="0" max="1000000000" step="0.01"></div>
+<div class="field"><label for="new-lead-preference">Fascia di contatto</label><input id="new-lead-preference" maxlength="120"></div>
+<div class="field"><label for="new-lead-appointment">Luogo appuntamento</label><input id="new-lead-appointment" maxlength="150"></div>
 <div class="field"><label for="new-lead-received">Referente di arrivo</label><select id="new-lead-received" required></select></div>
 <div class="field"><label for="new-lead-owner">Collega assegnato</label><select id="new-lead-owner" required></select></div>
 </div><p id="new-lead-error" role="alert"></p>
 <div class="dialog-actions"><button class="primary" id="new-lead-save">Crea lead</button></div>
+</form></dialog>
+<dialog id="daily-export-dialog" aria-labelledby="daily-export-title"><form id="daily-export-form" class="dialog-form">
+<div class="dialog-head"><h2 id="daily-export-title">Esporta modifiche</h2><button type="button" id="daily-export-close" aria-label="Chiudi">×</button></div>
+<div class="field"><label for="daily-export-day">Data delle modifiche</label><input id="daily-export-day" type="date" required></div>
+<p id="daily-export-feedback" role="status"></p>
+<div class="dialog-actions"><button class="primary" id="daily-export-save">Scarica Excel (.xlsx)</button></div>
 </form></dialog>
 <dialog id="import-dialog" aria-labelledby="import-title"><form id="import-form" class="dialog-form">
 <div class="dialog-head"><h2 id="import-title">Importa export Credipass</h2><button type="button" id="import-close" aria-label="Chiudi">×</button></div>
@@ -86,6 +101,7 @@ main{display:block;width:min(1420px,94vw)}
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-functions.js"></script>
 <script src="/main/config/firebase.js"></script>
 <script src="/main/auth-guard.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 
 const stateGroups=[["Nuovi", [["", "Nuovo"], ["VERIFICA", "Verifica CAP o provincia"], ["VERIFICATO", "Residenza verificata"], ["CC-APP", "Appuntamento fissato dal Contact Center"], ["CC-INT", "Interessato al contatto con il promotore"]]], ["Assegnati al referente", [["CC-ASSREF", "Assegnato al referente"], ["REF-REC", "Recall"], ["ASSREF", "In attesa di riscontro del referente"]]], ["In lavorazione", [["CALLCENTER", "In lavorazione al Call Center"], ["REF-APP", "Fissato appuntamento"], ["REF-INT", "Cliente interessato"], ["REF-PREV", "Preventivo proposto"], ["REF-PRA", "Pratica caricata"], ["REF-CT", "Contratto chiuso"], ["FUORIZONA", "Fuori zona · da riassegnare"]]], ["Magazzino", [["PREV", "Pratica a preventivo"], ["PRA", "Pratica in magazzino"]]], ["Contratti", [["CT", "Pratica a contratto"]]], ["Declinati", [["REF-NOINT", "Non interessato"], ["NOFIN", "Non finanziabile"], ["IMPCON", "Impossibile contattare"], ["LEAD2", "Lead duplicato"]]], ["Altri stati dell’export", [["REC-LONG", "Long recall"], ["ATTDOC", "ATTDOC"], ["DECL", "Declinato"], ["DELIB", "DELIB"], ["DUPL", "DUPL"], ["DUPL-A", "DUPL-A"], ["NOLAV", "Non lavorato"]]], ["CRM", [["CRM-CONS", "Consulenza effettuata"]]]];
@@ -229,11 +245,11 @@ function render(){
  <div class="contact-actions">${lead.phone?`<a href="tel:+${phoneDigits(lead.phone)}">Chiama ${esc(lead.phone)}</a>`:''}${lead.email?`<a href="mailto:${encodeURIComponent(lead.email)}">Invia email</a>`:''}<button type="button" class="wa-button" id="whatsapp">${waLogo} WhatsApp</button></div></div>
  ${overview(lead)}<div class="sheet-content"><div>
  <section class="panel status-panel"><div class="head"><h3>Stato del lead</h3><button type="button" id="edit-lead">Modifica lead</button></div>
- ${editPermissions.state?`<form id="inline-state" class="inline-state"><div class="field"><label for="direct-state">Cambia stato</label><select id="direct-state">${editableStatusOptions()}</select></div><button type="submit">Salva stato</button></form><p id="state-error" class="inline-error" role="alert"></p>`:''}
- ${editPermissions.recall?`<form id="inline-recall" class="inline-recall">
- <div class="field"><label for="recall-day">Data recall</label><input id="recall-day" type="date" required></div>
- <div class="field"><label for="recall-time">Ora</label><input id="recall-time" type="time" required></div>
- <button type="submit">Salva recall</button></form><p id="recall-error" class="inline-error" role="alert"></p>`:''}
+ ${editPermissions.state||editPermissions.recall?`<form id="lead-status-form" class="lead-status-form">
+ ${editPermissions.state?`<div class="field lead-status-choice"><label for="direct-state">Cambia stato</label><select id="direct-state">${editableStatusOptions()}</select></div>`:''}
+ ${editPermissions.recall?`<div class="field"><label for="recall-day">Data recall</label><input id="recall-day" type="date"></div>
+ <div class="field"><label for="recall-time">Ora</label><input id="recall-time" type="time"></div>`:''}
+ <button type="submit" class="primary">Conferma</button></form><p id="status-error" class="inline-error" role="alert"></p>`:''}
  ${linkedFascicolo(lead)}<details class="state-guide"><summary>Legenda stati</summary>${statusStrip(lead.state)}</details></section>
  <section class="panel identity"><h3>Identikit completo lead</h3><dl>
  ${identityField('Referente di arrivo',lead.receivedBy)}${identityField('Collega assegnato',lead.owner)}${identityField('Stato originale Credipass',lead.rawState||'—')}${identityField('Sottocanale',lead.subchannel||'—')}${identityField('Convenzione / Conv',lead.convention||'—')}${identityField('Network',lead.network||'—')}${identityField('Nominativo',lead.name)}${identityField('Telefono',lead.phone)}${identityField('Email',lead.email)}${identityField('Comune',lead.city)}
@@ -355,25 +371,34 @@ async function confirmCandidate(lead,candidate,button,feedback){
 function editableStatusOptions(){
  return stateOptions().replace(/<optgroup label="CRM">.*?<\/optgroup>/,'');
 }
+function defaultRecall(now){
+ const today=italianDay(now);
+ return new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+}
 function wireLeadActions(lead){
- if(editPermissions.state){
-  $('direct-state').value=lead.state;
-  $('inline-state').onsubmit=event=>{
-   event.preventDefault();
-   const code=states[Number($('direct-state').value)]?.[4];
-   if(code!==undefined&&code!==(lead.crmState??lead.rawState))saveLeadEvent(lead,event.currentTarget,'state',code);
-  };
- }
+ if(editPermissions.state)$('direct-state').value=lead.state;
  if(editPermissions.recall){
-  const current=recallDate(lead);
-  $('recall-day').value=current?.day||'';
-  $('recall-time').value=current?.time||'';
-  $('inline-recall').onsubmit=event=>{
-   event.preventDefault();
-   const day=$('recall-day').value,time=$('recall-time').value;
-   if(day&&time)saveRecall(lead,event.currentTarget,day+'T'+time);
-  };
+  const current=recallDate(lead),today=italianDay(new Date());
+  const upcoming=current&&current.day>=today;
+  $('recall-day').value=upcoming?current.day:defaultRecall(new Date());
+  $('recall-time').value=upcoming?current.time:'11:00';
  }
+ if(editPermissions.state||editPermissions.recall)$('lead-status-form').onsubmit=event=>{
+  event.preventDefault();
+  const select=editPermissions.state?$('direct-state').value:'';
+  const state=select===''?undefined:states[Number(select)]?.[4];
+  const day=editPermissions.recall?$('recall-day').value:'',time=editPermissions.recall?$('recall-time').value:'';
+  if(Boolean(day)!==Boolean(time)){
+   $('status-error').textContent='Inserisci sia la data sia l’ora del recall.';
+   return;
+  }
+  const recall=editPermissions.recall?recallChanges(day?day+'T'+time:''):null;
+  if(recall?.order!=null&&!Number.isFinite(recall.order)){
+   $('status-error').textContent='Inserisci una data e un’ora valide.';
+   return;
+  }
+  saveLeadEvent(lead,event.currentTarget,'status',{state,recall});
+ };
  if(editPermissions.note)$('inline-note').onsubmit=event=>{
   event.preventDefault();
   const note=$('direct-note').value.trim();
@@ -387,27 +412,6 @@ function recallChanges(value){
   order:value?(Date.parse(day+'T'+time+'Z')-Date.UTC(2026,10,28))/28800000:null
  };
 }
-async function saveRecall(lead,form,value){
- const patch=recallChanges(value);
- const button=form.querySelector('button[type="submit"]');
- const error=$('recall-error');
- error.textContent='';
- if(!Number.isFinite(patch.order)){
-  error.textContent='Inserisci una data e un’ora valide.';
-  return;
- }
- button.disabled=true;
- try{
-  await firebase.firestore().collection('crm_leads_2026').doc(String(lead.id)).update(patch);
-  const draft=selected===lead.id&&editPermissions.note?$('direct-note')?.value:'';
-  Object.assign(lead,patch);
-  render();
-  if(draft&&selected===lead.id&&$('direct-note'))$('direct-note').value=draft;
-  $('feedback').textContent='Recall programmato';
- }catch{
-  error.textContent='Recall non salvato. Verifica i permessi o riprova.';
- }finally{button.disabled=false}
-}
 async function saveLeadEvent(lead,form,kind,value){
  const button=form.querySelector('button[type="submit"]');
  const error=$(kind+'-error');
@@ -420,19 +424,26 @@ async function saveLeadEvent(lead,form,kind,value){
    const current=(await transaction.get(ref)).data();
    if(!current)throw Error('Lead non disponibile');
    const previous=current.crmState??current.rawState;
-   if(kind==='state'&&previous===value)return {events:current.events,crmState:current.crmState,rawState:current.rawState};
-   const label=code=>states.find(state=>state[4]===code)?.[0]||code||'Nuovo';
-   const entry=eventFor({owner:activeName},kind==='note'?'Nota interna':'Cambio stato CRM',kind==='note'?value:label(previous)+' → '+label(value));
-   entry.authorUid=activeUser;
-   const changes={events:[entry,...(current.events||[])]};
-   if(kind==='state')changes.crmState=value;
-   transaction.update(ref,changes);
-   return {...changes,rawState:current.rawState};
+   const changes={};
+   if(kind==='status'&&value.recall&&
+      ((current.when||'')!==value.recall.when||(current.order??null)!==value.recall.order))Object.assign(changes,value.recall);
+   const changeState=kind==='status'&&value.state!==undefined&&previous!==value.state;
+   if(kind==='note'||changeState){
+    const label=code=>states.find(state=>state[4]===code)?.[0]||code||'Nuovo';
+    const entry=eventFor({owner:activeName},kind==='note'?'Nota interna':'Cambio stato CRM',kind==='note'?value:label(previous)+' → '+label(value.state));
+    entry.authorUid=activeUser;
+    changes.events=[entry,...(current.events||[])];
+   }
+   if(changeState)changes.crmState=value.state;
+   if(Object.keys(changes).length)transaction.update(ref,changes);
+   return {...current,...changes};
   });
+  const draft=kind==='status'&&editPermissions.note?$('direct-note')?.value:'';
   Object.assign(lead,patch);
   lead.state=ensureState(lead.crmState??lead.rawState??'');
   render();
-  $('feedback').textContent=kind==='note'?'Nota aggiunta alla timeline':'Stato aggiornato';
+  if(draft&&selected===lead.id&&$('direct-note'))$('direct-note').value=draft;
+  $('feedback').textContent=kind==='note'?'Nota aggiunta alla timeline':'Stato e recall salvati';
  }catch{
   error.textContent='Salvataggio non riuscito. Le modifiche inserite sono ancora disponibili.';
  }finally{button.disabled=false}
@@ -538,9 +549,9 @@ $('new-lead-open').onclick=()=>{
 $('new-lead-form').onsubmit=async event=>{
  event.preventDefault();
  const field=key=>$('new-lead-'+key).value.trim();
- const name=field('name'),received_uid=field('received'),owner_uid=field('owner');
+ const first=field('first'),last=field('last'),name=first+' '+last,received_uid=field('received'),owner_uid=field('owner');
  const button=$('new-lead-save'),error=$('new-lead-error');
- if(!name||!manualLeadPeople.has(received_uid)||!manualLeadPeople.has(owner_uid)){
+ if(!first||!last||!manualLeadPeople.has(received_uid)||!manualLeadPeople.has(owner_uid)){
   error.textContent='Indica il nominativo e scegli i due referenti.';
   return;
  }
@@ -555,6 +566,8 @@ $('new-lead-form').onsubmit=async event=>{
   entry.authorUid=activeUser;
   const data={id,name,received_uid,owner_uid,receivedBy:manualLeadPeople.get(received_uid),owner:manualLeadPeople.get(owner_uid),
    phone:field('phone'),email:field('email'),source:field('source')||'Inserimento manuale',
+   city:field('city'),product:field('product'),subchannel:field('subchannel'),agency:field('agency'),
+   amount:field('amount')===''?null:Number(field('amount')),preference:field('preference'),appointment:field('appointment'),
    rawState:'',created,createdKey:created.split('/').reverse().join('-')+'T'+new Intl.DateTimeFormat('it-IT',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(now),createdAt:firebase.firestore.FieldValue.serverTimestamp(),events:[entry]};
   await collection.doc(id).set(data);
   const lead={...data,state:ensureState(''),order:Infinity};
@@ -604,39 +617,65 @@ function dailyRows(docs,day){
   const changes=today.filter(event=>stateTypes.has(event.type)).reverse();
   if(!notes.length&&!changes.length)continue;
   const code=lead.crmState??lead.rawState??'';
-  const label=states.find(state=>state[4]===code)?.[0]||code;
-  rows.push([lead.external||lead.id,lead.name,lead.receivedBy,lead.owner,label,code,changes.map(describe).join('\n'),notes.map(describe).join('\n')]);
+  const history=(lead.events||[]).filter(event=>stateTypes.has(event.type)&&eventDay(event.date));
+  const latest=changes.at(-1);
+  const next=history.filter(event=>eventDay(event.date)>day).at(-1);
+  const transition=String(latest?.body||next?.body||'').split(' → ');
+  const historical=latest?transition[1]?.split(' · ')[0]:next?transition[0]:null;
+  const matched=historical?states.find(state=>state[0]===historical||state[4]===historical):states.find(state=>state[4]===code);
+  const label=matched?.[0]||historical||code;
+  rows.push([lead.external||lead.id,lead.name,lead.receivedBy,lead.owner,label,matched?.[4]??(historical||code),changes.map(describe).join('\n'),notes.map(describe).join('\n')]);
  }
  return rows.sort((a,b)=>String(a[1]||'').localeCompare(String(b[1]||''),'it'));
 }
-function dailyCsv(rows){
- const quote=value=>{
-  const text=String(value??'');
-  const safe=/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(text)?"'"+text:text;
-  return '"'+safe.replaceAll('"','""')+'"';
- };
- const headers=['ID lead','Nominativo','Referente di arrivo','Collega assegnato','Stato aggiornato','Codice stato','Cambi di stato di oggi','Note operative di oggi'];
- return '\uFEFF'+[headers,...rows].map(row=>row.map(quote).join(';')).join('\r\n');
+async function dailyXlsx(rows){
+ const headers=['ID lead','Nominativo','Referente di arrivo','Collega assegnato','Stato aggiornato','Codice stato','Cambi di stato del giorno','Note operative del giorno'];
+ const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+ const x='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+ const relationships='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+ const packageRelationships='http://schemas.openxmlformats.org/package/2006/relationships';
+ const xml=value=>String(value??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,'')
+  .replace(/_x[0-9a-fA-F]{4}_/g,escape=>'_x005F_'+escape.slice(1))
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+ const sheetRows=[headers,...rows].map((row,i)=>`<row r="${i+1}">${row.map((value,j)=>`<c r="${String.fromCharCode(65+j)}${i+1}" t="inlineStr" s="${i===0?1:j>=6?2:0}"><is><t xml:space="preserve">${xml(value)}</t></is></c>`).join('')}</row>`).join('');
+ const zip=new JSZip();
+ zip.file('[Content_Types].xml',`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`);
+ zip.file('_rels/.rels',`<Relationships xmlns="${packageRelationships}"><Relationship Id="rId1" Type="${relationships}/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
+ zip.file('xl/workbook.xml',`<workbook xmlns="${x}" xmlns:r="${relationships}"><sheets><sheet name="Modifiche lead" sheetId="1" r:id="rId1"/></sheets></workbook>`);
+ zip.file('xl/_rels/workbook.xml.rels',`<Relationships xmlns="${packageRelationships}"><Relationship Id="rId1" Type="${relationships}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${relationships}/styles" Target="styles.xml"/></Relationships>`);
+ zip.file('xl/styles.xml',`<styleSheet xmlns="${x}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`);
+ zip.file('xl/worksheets/sheet1.xml',`<worksheet xmlns="${x}"><cols><col min="1" max="6" width="26" customWidth="1"/><col min="7" max="8" width="62" customWidth="1"/></cols><sheetData>${sheetRows}</sheetData><autoFilter ref="A1:H${rows.length+1}"/></worksheet>`);
+ return zip.generateAsync({type:'blob',mimeType:mime,compression:'DEFLATE'});
 }
-$('daily-export').onclick=async()=>{
- const result=$('daily-export-result'),button=$('daily-export');
+$('daily-export').onclick=()=>{
+ const day=italianDay(new Date());
+ $('daily-export-day').value=day;
+ $('daily-export-day').max=day;
+ $('daily-export-feedback').textContent='';
+ $('daily-export-dialog').showModal();
+};
+$('daily-export-close').onclick=()=>$('daily-export-dialog').close();
+$('daily-export-form').onsubmit=async event=>{
+ event.preventDefault();
+ const result=$('daily-export-feedback'),button=$('daily-export-save'),day=$('daily-export-day').value;
  const user=firebase.auth().currentUser;
- if(!user)return;
+ if(!user||!day)return;
  button.disabled=true;
  result.textContent='Preparazione dell’export…';
  try{
   const db=firebase.firestore();
   const profile=(await db.collection('consulenti').doc(user.uid).get({source:'server'})).data();
   if(!profile||profile.attivo===false)throw Error('Accesso al CRM non autorizzato.');
-  const day=italianDay(new Date());
   const docs=await readScopedLeads(db,leadOwnerIds(user,profile));
   if(firebase.auth().currentUser?.uid!==user.uid)return;
   const rows=dailyRows(docs,day);
-  if(!rows.length){result.textContent='Oggi nessun cambio di stato o nota operativa da esportare.';return;}
-  const url=URL.createObjectURL(new Blob([dailyCsv(rows)],{type:'text/csv;charset=utf-8'}));
+  if(!rows.length){result.textContent='Nessun cambio di stato o nota operativa per la data selezionata.';return;}
+  const file=await dailyXlsx(rows);
+  if(firebase.auth().currentUser?.uid!==user.uid)return;
+  const url=URL.createObjectURL(file);
   const link=document.createElement('a');
   link.href=url;
-  link.download='crm-lead-modifiche-'+day+'.csv';
+  link.download='crm-lead-modifiche-'+day+'.xlsx';
   document.body.append(link);
   link.click();
   link.remove();
@@ -659,7 +698,7 @@ async function loadLeads(initial=true){
   $('crm-user-menu').replaceChildren();
   $('new-lead-open').hidden=true;
   $('daily-export').hidden=true;
-  $('daily-export-result').textContent='';
+  $('daily-export-dialog').close();
   manualLeadPeople.clear();
   render();
   location.replace('/main/login-consulente.html?return='+encodeURIComponent(location.pathname));

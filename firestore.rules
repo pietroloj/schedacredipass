@@ -78,9 +78,11 @@ service cloud.firestore {
      entry.date is string && entry.date.size() <= 40 &&
      entry.body is string && entry.body.size() > 0 && entry.body.size() <= 4000 &&
      ((changes().hasOnly(['events']) && entry.type == 'Nota interna' && can('modifica_timeline')) ||
-      (changes().hasOnly(['events','crmState']) && changes().hasAll(['events','crmState']) &&
+      (changes().hasOnly(['events','crmState','when','order']) && changes().hasAll(['events','crmState']) &&
        entry.type == 'Cambio stato CRM' && shortText('crmState',30) &&
-       request.resource.data.crmState != 'CRM-CONS' && can('cambia_stato')));
+       request.resource.data.crmState != 'CRM-CONS' && can('cambia_stato') &&
+       (!changes().hasAny(['when','order']) || (can('gestisce_reminder') && shortText('when',30) &&
+        (request.resource.data.get('order',null) == null || request.resource.data.order is number)))));
    }
    allow update: if changes().hasAny(['events']) && leadVisible() && prependLeadEvent();
    function manualLeadPerson(uid, label) {
@@ -98,10 +100,13 @@ service cloud.firestore {
     let event = lead.events[0];
     let actor = profile();
     return staff() && leadId.matches('^manual_[A-Za-z0-9]{20}$') &&
-     lead.keys().hasOnly(['id','name','phone','email','source','owner_uid','owner','received_uid','receivedBy','rawState','created','createdKey','createdAt','events']) &&
+     lead.keys().hasOnly(['id','name','phone','email','source','owner_uid','owner','received_uid','receivedBy','rawState','created','createdKey','createdAt','events','city','product','subchannel','agency','amount','preference','appointment']) &&
      lead.id == leadId && lead.createdAt == request.time &&
      shortText('name',150) && lead.name.size() > 0 && shortText('phone',40) &&
      shortText('email',160) && shortText('source',150) &&
+     shortText('city',150) && shortText('product',120) && shortText('subchannel',150) &&
+     shortText('agency',150) && shortText('preference',120) && shortText('appointment',150) &&
+     (lead.get('amount',null) == null || (lead.amount is number && lead.amount >= 0 && lead.amount <= 1000000000)) &&
      shortText('created',10) && shortText('createdKey',30) && lead.rawState == '' &&
      manualLeadPerson(lead.owner_uid,lead.owner) &&
      manualLeadPerson(lead.received_uid,lead.receivedBy) &&
