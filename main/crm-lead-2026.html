@@ -104,7 +104,7 @@ main{display:block;width:min(1420px,94vw)}
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 
-const stateGroups=[["Nuovi", [["", "Nuovo"], ["VERIFICA", "Verifica CAP o provincia"], ["VERIFICATO", "Residenza verificata"], ["CC-APP", "Appuntamento fissato dal Contact Center"], ["CC-INT", "Interessato al contatto con il promotore"]]], ["Assegnati al referente", [["CC-ASSREF", "Assegnato al referente"], ["REF-REC", "Recall"], ["ASSREF", "In attesa di riscontro del referente"]]], ["In lavorazione", [["CALLCENTER", "In lavorazione al Call Center"], ["REF-APP", "Fissato appuntamento"], ["REF-INT", "Cliente interessato"], ["REF-PREV", "Preventivo proposto"], ["REF-PRA", "Pratica caricata"], ["REF-CT", "Contratto chiuso"], ["FUORIZONA", "Fuori zona · da riassegnare"]]], ["Magazzino", [["PREV", "Pratica a preventivo"], ["PRA", "Pratica in magazzino"]]], ["Contratti", [["CT", "Pratica a contratto"]]], ["Declinati", [["REF-NOINT", "Non interessato"], ["NOFIN", "Non finanziabile"], ["IMPCON", "Impossibile contattare"], ["LEAD2", "Lead duplicato"]]], ["Altri stati dell’export", [["REC-LONG", "Long recall"], ["ATTDOC", "ATTDOC"], ["DECL", "Declinato"], ["DELIB", "DELIB"], ["DUPL", "DUPL"], ["DUPL-A", "DUPL-A"], ["NOLAV", "Non lavorato"]]], ["CRM", [["CRM-CONS", "Consulenza effettuata"]]]];
+const stateGroups=[["Nuovi", [["", "Nuovo"], ["VERIFICA", "Verifica CAP o provincia"], ["VERIFICATO", "Residenza verificata"], ["CC-APP", "Appuntamento fissato dal Contact Center"], ["CC-INT", "Interessato al contatto con il promotore"]]], ["Assegnati al referente", [["CC-ASSREF", "Assegnato al referente"], ["REF-REC", "Recall"], ["ASSREF", "In attesa di riscontro del referente"]]], ["In lavorazione", [["CALLCENTER", "In lavorazione al Call Center"], ["REF-APP", "Fissato appuntamento"], ["REF-INT", "Cliente interessato"], ["REF-PREV", "Preventivo proposto"], ["REF-PRA", "Pratica caricata"], ["REF-CT", "Contratto chiuso"], ["FUORIZONA", "Fuori zona · da riassegnare"]]], ["Magazzino", [["PREV", "Pratica a preventivo"], ["PRA", "Pratica in magazzino"]]], ["Contratti", [["CT", "Pratica a contratto"]]], ["Declinati", [["REF-NOINT", "Non interessato"], ["NOFIN", "Non finanziabile"], ["RICECC", "Richiesta eccessiva"], ["IMPCON", "Impossibile contattare"], ["LEAD2", "Lead duplicato"]]], ["Altri stati dell’export", [["REC-LONG", "Long recall"], ["ATTDOC", "ATTDOC"], ["DECL", "Declinato"], ["DELIB", "DELIB"], ["DUPL", "DUPL"], ["DUPL-A", "DUPL-A"], ["NOLAV", "Non lavorato"]]], ["CRM", [["CRM-CONS", "Consulenza effettuata"]]]];
 const stateColors=[['#e0efff','#174c80','#4683be'],['#e0efff','#174c80','#4683be'],['#eee6fb','#57367f','#8b69b5'],['#ffebd6','#854419','#ca8045'],['#d9f3e6','#145b40','#319172'],['#fce4e7','#892c3c','#be5263'],['#edf0f3','#394a5a','#7e8c9a'],['#dbf2f4','#155661','#32818d']];
 const badgePalettes={
  red:['#ff4034','#31100c'], assigned:['#dc2e41','#fff'], amber:['#ffbe00','#171000'],
@@ -115,7 +115,7 @@ const badgePalettes={
 const badgeByCode={
  'ASSREF':'assigned','CC-ASSREF':'assigned','CC-APP':'amber','CC-INT':'amber','REF-REC':'amber',
  'REF-APP':'cyan','REF-INT':'cyan','ATTDOC':'cyan','CALLCENTER':'teal','REC-LONG':'purple',
- 'REF-NOINT':'charcoal','NOFIN':'charcoal','IMPCON':'charcoal','LEAD2':'charcoal',
+ 'REF-NOINT':'charcoal','NOFIN':'charcoal','RICECC':'charcoal','IMPCON':'charcoal','LEAD2':'charcoal',
  'DUPL':'charcoal','DUPL-A':'white','NOLAV':'charcoal','DECL':'charcoal','FUORIZONA':'charcoal',
  'VERIFICA':'cream','VERIFICATO':'cream','PREV':'beige','PRA':'beige','DELIB':'white','CT':'green',
  'CRM-CONS':'mint'
@@ -167,7 +167,9 @@ function row(l){
  return `<button class="row" style="${paint(l.state)}" data-lead="${l.id}" aria-pressed="${selected===l.id}">${identity}${leadPill(l)}<small class="row-next">${esc(l.source)} · ${esc(l.when||l.link||'Ricevuto il '+l.created)}${needsReview(l)?' · <span class="review-label">Da verificare</span>':''}</small></button>`;
 }
 function list(items){return items.length?items.map(row).join(''):'<p class="empty">Nessun lead in questa vista.</p>'}
+const closedRecallStates = new Set(['REF-NOINT', 'NOFIN', 'RICECC', 'IMPCON', 'LEAD2', 'DUPL', 'DUPL-A', 'DECL', 'FUORIZONA']);
 function recallDate(lead){
+ if(closedRecallStates.has(String(lead.crmState ?? lead.rawState ?? '').trim().toUpperCase()))return null;
  if(!lead.when||!Number.isFinite(lead.order))return null;
  const date=new Date(Date.UTC(2026,10,28)+Math.floor(lead.order/3)*86400000);
  const day=date.toISOString().slice(0,10),time=lead.when.split(', ')[1]||'';
@@ -308,7 +310,7 @@ const editableFields=[
 let editingLead,editPermissions={},activeUser,activeName;
 const identityKeys=['name','phone','email'];
 function currentPracticeLink(lead){
- return lead.practiceLink&&identityKeys.every(key=>lead.practiceLink[key]===lead[key])?lead.practiceLink:null;
+ return lead.practiceLink&&identityKeys.every(key=>(lead.practiceLink[key]??'')===(lead[key]??''))?lead.practiceLink:null;
 }
 function needsReview(lead){
  return Boolean(lead.practiceReview||(lead.practiceLink&&!currentPracticeLink(lead)));

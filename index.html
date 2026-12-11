@@ -1624,6 +1624,10 @@ hr {
 .main-title{padding-top:18px}
 .ref-photo-modal{display:none;position:fixed;inset:0;z-index:1000000;background:rgba(7,20,45,.72);backdrop-filter:blur(5px);align-items:center;justify-content:center;padding:20px}
 .ref-photo-modal.open{display:flex}
+.lead-association-dialog{width:min(560px,calc(100% - 32px));padding:24px;border:0;border-radius:14px;color:#0b2a5b}
+.lead-association-dialog::backdrop{background:#001c4680}
+.lead-association-dialog select{width:100%;margin:12px 0}
+.lead-association-actions{display:flex;flex-wrap:wrap;gap:8px}
 .ref-photo-dialog{position:relative;width:min(92vw,480px);background:#fff;border-radius:18px;padding:30px;box-shadow:0 22px 70px rgba(0,0,0,.3);border-top:5px solid #C99700}
 .ref-photo-close{position:absolute;right:16px;top:15px;width:34px;height:34px;border:0;border-radius:50%;background:#f1f4f7;color:#52606d;cursor:pointer;font-size:15px}
 .ref-photo-dialog-icon{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:#fff7dc;color:#9a7300;font-size:20px;margin-bottom:12px}
@@ -8775,6 +8779,53 @@ function handleShortWhatsAppLink() {
    FIREBASE
    ========================================================== */
 
+function scegliLeadPerConsulenza(matches) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'lead-association-dialog';
+    dialog.setAttribute('aria-labelledby', 'lead-association-title');
+    const form = document.createElement('form');
+    form.method = 'dialog';
+    const title = document.createElement('h2');
+    title.id = 'lead-association-title';
+    title.textContent = 'Associa la scheda a un lead';
+    const description = document.createElement('p');
+    description.textContent = 'Verifica a chi appartiene la scheda prima di salvarla in archivio.';
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', 'Lead corrispondente');
+    select.add(new Option('Seleziona un lead', ''));
+    for (const lead of matches) {
+        const date = lead.created ? ' · ' + lead.created : '';
+        select.add(new Option(lead.name + date + ' · ' + lead.fields.join(', '), lead.id));
+    }
+    const associate = document.createElement('button');
+    associate.type = 'button';
+    associate.textContent = 'Associa e salva';
+    associate.disabled = true;
+    select.onchange = () => { associate.disabled = !select.value; };
+    associate.onclick = () => dialog.close(select.value);
+    const skip = document.createElement('button');
+    skip.type = 'submit';
+    skip.value = 'skip';
+    skip.textContent = 'Salva senza associare';
+    const cancel = document.createElement('button');
+    cancel.type = 'submit';
+    cancel.value = 'cancel';
+    cancel.textContent = 'Annulla';
+    const actions = document.createElement('div');
+    actions.className = 'lead-association-actions';
+    actions.append(associate, skip, cancel);
+    form.append(title, description, select, actions);
+    dialog.append(form);
+    document.body.append(dialog);
+    return new Promise(resolve => {
+        dialog.addEventListener('close', () => {
+            resolve(dialog.returnValue || 'cancel');
+            dialog.remove();
+        }, {once: true});
+        dialog.showModal();
+    });
+}
+
 async function sincronizzaSchedaConDatabase() {
     await authReady;
 
@@ -9405,8 +9456,33 @@ async function sincronizzaSchedaConDatabase() {
         }
 
         const practiceRef = db.collection('pratiche_mutuo').doc(id);
+        const beforeSave = await practiceRef.get();
+        let leadId = '';
+        if (!beforeSave.exists) {
+            let candidates;
+            try {
+                const identity = Object.fromEntries([
+                    'cliente_nome', 'cliente_cognome', 'cliente_nome_completo', 'cliente_email', 'cliente_cell',
+                    'cliente2_nome', 'cliente2_cognome', 'cliente2_nome_completo', 'cliente2_email', 'cliente2_cell',
+                ].map(key => [key, dati[key] || '']));
+                const result = await functionsFirebase.httpsCallable('findConsultationLead')(identity);
+                candidates = result.data.matches;
+            } catch (error) {
+                if (!window.confirm('Ricerca dei lead non disponibile. Vuoi salvare comunque la scheda?')) {
+                    throw new Error('Salvataggio annullato.');
+                }
+            }
+            if (candidates?.length) {
+                const choice = await scegliLeadPerConsulenza(candidates);
+                if (choice === 'cancel') throw new Error('Salvataggio annullato.');
+                if (choice !== 'skip') leadId = choice;
+            }
+        }
         await db.runTransaction(async transaction => {
             const existingPractice = await transaction.get(practiceRef);
+            if (existingPractice.exists && !beforeSave.exists) {
+                throw new Error('La scheda è stata già creata. Riaprila dall’archivio prima di modificarla.');
+            }
             const payload = { ...dati };
             if (existingPractice.exists) {
                 delete payload.consulente_uid;
@@ -9416,6 +9492,18 @@ async function sincronizzaSchedaConDatabase() {
             }
             transaction.set(practiceRef, payload, { merge: true });
         });
+
+        if (leadId) {
+            const link = functionsFirebase.httpsCallable('linkConsultationLead');
+            for (;;) {
+                try {
+                    await link({leadId, practiceId: id});
+                    break;
+                } catch (error) {
+                    if (!window.confirm('Scheda salvata. Associazione al lead non riuscita. Vuoi riprovare?')) break;
+                }
+            }
+        }
 
         try { await saveSourceRubrica(); } catch(sourceError) { console.warn(sourceError); }
 

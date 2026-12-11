@@ -6,3 +6,22 @@ test('solo schede dichiarate dirette vengono considerate dirette',()=>{assert(r.
 test('lead e consulenza di colleghi della stessa rete si incrociano una sola volta',()=>{const leads=[{name:'Mario Rossi',consultantUid:'responsabile'}],p={id:'p',consulente_uid:'collaboratore',cliente_nome:'Mario',cliente_cognome:'Rossi',tipo_fonte_pratica:'DIRETTA'},profiles={collaboratore:{responsabile_uid:'responsabile'}};const result=r.reconcile(leads,[p],profiles);assert.equal(result.linked.get(0).id,'p');assert(result.linkedPracticeIds.has('p'));assert.equal(r.reconcile(leads,[p],{}).linked.size,0);});
 test('attribuzione esplicita al collega collega il lead e mantiene le ambiguità',()=>{const leads=[{name:'Mario Rossi',consultantUid:'b'}],p={id:'p',consulente_uid:'a',collega_segnalato_uid:'b',cliente_nome:'Mario',cliente_cognome:'Rossi'};assert.equal(r.reconcile(leads,[p]).linked.get(0).id,'p');const collision=r.reconcile(leads,[p,{...p,id:'p2'}]);assert(collision.ambiguousLeadIndices.has(0));assert.equal(collision.linked.size,0);});
 test('conversione per provenienza esclude i casi ambigui dal numeratore',()=>{assert.deepEqual(r.conversions([{source:'Professionecasa',matchStatus:'collegata'},{source:'Professionecasa',matchStatus:'non_collegata'},{source:'Professionecasa',matchStatus:'da_verificare'},{source:'Diretto',matchStatus:'diretta'}]),{Professionecasa:{leads:3,consultations:1,ambiguous:1},Diretto:{leads:1,consultations:1,ambiguous:0}});});
+
+test('un collegamento confermato prevale su un omonimo e resta nel perimetro del cruscotto', () => {
+  const identity = {name: 'Maria Rossi', email: 'maria@example.test', phone: '3331234567'};
+  const confirmed = {...identity, consultantUid: 'a', practiceLink: {id: 'p2', ...identity}};
+  const practices = [
+    {id: 'p1', consulente_uid: 'a', cliente_nome_completo: 'Maria Rossi'},
+    {id: 'p2', consulente_uid: 'a', cliente_email: 'MARIA@example.test'},
+  ];
+  assert.equal(r.reconcile([confirmed], practices).linked.get(0).id, 'p2');
+  assert.equal(r.reconcile([confirmed], practices.slice(0, 1)).linked.size, 0);
+  assert.equal(r.confirmedPracticeId({...confirmed, email: 'changed@example.test'}), '');
+});
+
+test('la sede Professionecasa usa la convenzione e conserva le provenienze senza sede', () => {
+  const {displaySource} = require('../functions/src/lead-display');
+  assert.equal(displaySource({source: 'PROFESSIONECASA', convention: 'FEOLA MARCO SRL (SanNicolaLaStrada)'}), 'Professionecasa San Nicola');
+  assert.equal(displaySource({source: 'PROFESSIONECASA', convention: 'Astarita Maurizio (VITULAZIO)'}), 'Professionecasa Vitulazio');
+  assert.equal(displaySource({source: 'PROFESSIONECASA', convention: 'PROFESSIONECASA SPA (NETWORK)'}), 'Professionecasa');
+});
