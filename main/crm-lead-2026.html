@@ -79,6 +79,7 @@ main{display:block;width:min(1420px,94vw)}
 <div class="dialog-head"><h2 id="import-title">Importa export Credipass</h2><button type="button" id="import-close" aria-label="Chiudi">×</button></div>
 <p class="muted">Seleziona l’export XLS o XLSX della vista Lead. Scheda Consulenza importa i lead 2026 autorizzati e aggiunge i cambi di stato alla timeline.</p>
 <label class="field" for="import-file">Export XLS o XLSX, fino a 4 MB<input type="file" id="import-file" accept=".xls,.xlsx" required></label>
+<label id="import-recall-option" hidden><input type="checkbox" id="import-recalls"> Usa le scadenze dell’export per i lead già presenti, anche quando sono state modificate nel CRM.</label>
 <p id="import-result" role="status"></p>
 <div class="dialog-actions"><button class="primary" id="import-submit">Avvia importazione</button></div>
 </form></dialog>
@@ -142,8 +143,8 @@ const waLogo='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><p
 function overview(lead){
  const last=(lead.events||[]).find(event=>['Chiamata','Tentativo di contatto','Appuntamento','Messaggio','Esito del contatto'].includes(event.type));
  const activity=recallDate(lead);
- const overdue=activity&&activity.day<new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- const next=lead.when?(overdue?'Scaduta · ':'')+lead.when:'Da programmare';
+ const overdue=activity&&!recallClosed(lead)&&recallExpired(activity,recallClock(new Date()));
+ const next=recallClosed(lead)?'Richiamo escluso per stato':lead.when?(overdue?'Scaduta · ':'')+lead.when:'Da programmare';
  return `<section class="panel overview"><h3>Quadro operativo</h3><dl>
  ${field('Ultimo contatto',last?last.type+' · '+last.date:'Da registrare')}
  <div><dt>Prossima attività</dt><dd class="${overdue?'overdue':''}">${esc(next)}</dd></div>
@@ -168,8 +169,18 @@ function row(l){
 }
 function list(items){return items.length?items.map(row).join(''):'<p class="empty">Nessun lead in questa vista.</p>'}
 const closedRecallStates = new Set(['REF-NOINT', 'NOFIN', 'RICECC', 'IMPCON', 'LEAD2', 'DUPL', 'DUPL-A', 'DECL', 'FUORIZONA']);
+function recallClosed(lead){
+ return [lead.crmState,lead.rawState].some(state=>closedRecallStates.has(String(state??'').trim().toUpperCase()));
+}
+function recallClock(now){
+ const parts=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);
+ const {year,month,day,hour,minute}=Object.fromEntries(parts.map(({type,value})=>[type,value]));
+ return {day:year+'-'+month+'-'+day,time:hour+':'+minute};
+}
+function recallExpired(activity,now){
+ return activity.day<now.day || (activity.day===now.day && activity.time && activity.time<now.time);
+}
 function recallDate(lead){
- if(closedRecallStates.has(String(lead.crmState ?? lead.rawState ?? '').trim().toUpperCase()))return null;
  if(!lead.when||!Number.isFinite(lead.order))return null;
  const date=new Date(Date.UTC(2026,10,28)+Math.floor(lead.order/3)*86400000);
  const day=date.toISOString().slice(0,10),time=lead.when.split(', ')[1]||'';
@@ -181,21 +192,29 @@ function recallRow({lead,time,label}){
  return `<li><button type="button" class="recall-name" data-recall-lead="${lead.id}" title="${esc(lead.name)}"><strong>${esc(lead.name)}</strong><small>${esc(label)}</small></button>${actions}</li>`;
 }
 function renderRecalls(){
- const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const now=recallClock(new Date());
  const filterControls=[['receivedBy','Referente di arrivo'],['owner','Collega assegnato']].map(([key,label])=>{
   const names=[...new Set(leads.map(lead=>lead[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'it'));
   return `<div class="field"><label for="recall-${key}">${label}</label><select id="recall-${key}" data-recall-filter="${key}"><option value="">Tutti</option>${names.map(name=>`<option value="${esc(name)}"${name===recallFilters[key]?' selected':''}>${esc(name)}</option>`).join('')}</select></div>`;
  }).join('');
- const entries=leads.filter(lead=>Object.entries(recallFilters).every(([key,name])=>!name||lead[key]===name)).map(recallDate).filter(Boolean).sort((a,b)=>(a.day+a.time).localeCompare(b.day+b.time));
+ const entries=leads.filter(lead=>!recallClosed(lead)&&Object.entries(recallFilters).every(([key,name])=>!name||lead[key]===name)).map(recallDate).filter(Boolean).sort((a,b)=>(a.day+a.time).localeCompare(b.day+b.time));
  const buckets=[
-  ['Scaduti','#fbe5e8','#922034',entries.filter(item=>item.day<today)],
-  ['In scadenza oggi','#fff0bf','#634800',entries.filter(item=>item.day===today)],
-  ['Programmati','#e2f4e5','#235b2a',entries.filter(item=>item.day>today)]
+  ['Scaduti','#fbe5e8','#922034',entries.filter(item=>recallExpired(item,now))],
+  ['In scadenza oggi','#fff0bf','#634800',entries.filter(item=>item.day===now.day&&!recallExpired(item,now))],
+  ['Programmati','#e2f4e5','#235b2a',entries.filter(item=>item.day>now.day)]
  ];
  $('recall-board').innerHTML='<h2>Recall dei lead</h2><div class="recall-filters">'+filterControls+'</div><div class="recall-grid">'+buckets.map(([title,bg,ink,items])=>`<section class="recall-group" style="--recall-bg:${bg};--recall-ink:${ink}"><h3>${title}<strong>${items.length}</strong></h3>
  ${items.length?'<ul>'+items.slice(0,4).map(recallRow).join('')+'</ul>':'<p class="recall-empty">Nessun richiamo</p>'}
  ${items.length>4?`<details><summary>Mostra gli altri ${items.length-4}</summary><ul>${items.slice(4).map(recallRow).join('')}</ul></details>`:''}</section>`).join('')+'</div>';
 }
+setInterval(()=>{
+ const board=$('recall-board');
+ if(leads.length&&!board.contains(document.activeElement)){
+  const expanded=[...board.querySelectorAll('details')].map(details=>details.open);
+  renderRecalls();
+  board.querySelectorAll('details').forEach((details,index)=>{details.open=Boolean(expanded[index]);});
+ }
+},60000);
 $('recall-board').onchange=event=>{
  const key=event.target.dataset.recallFilter;
  if(!Object.hasOwn(recallFilters,key))return;
@@ -373,17 +392,12 @@ async function confirmCandidate(lead,candidate,button,feedback){
 function editableStatusOptions(){
  return stateOptions().replace(/<optgroup label="CRM">.*?<\/optgroup>/,'');
 }
-function defaultRecall(now){
- const today=italianDay(now);
- return new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
-}
 function wireLeadActions(lead){
  if(editPermissions.state)$('direct-state').value=lead.state;
  if(editPermissions.recall){
-  const current=recallDate(lead),today=italianDay(new Date());
-  const upcoming=current&&current.day>=today;
-  $('recall-day').value=upcoming?current.day:defaultRecall(new Date());
-  $('recall-time').value=upcoming?current.time:'11:00';
+  const current=recallDate(lead);
+  $('recall-day').value=current?.day||'';
+  $('recall-time').value=current?.time||'';
  }
  if(editPermissions.state||editPermissions.recall)$('lead-status-form').onsubmit=event=>{
   event.preventDefault();
@@ -512,7 +526,7 @@ $('import-form').onsubmit=async event=>{
    reader.readAsDataURL(file);
   });
   const call=firebase.app().functions('us-central1').httpsCallable('importaLeadCredipass2026',{timeout:540000});
-  const {data}=await call({file:encoded});
+  const {data}=await call({file:encoded,replaceRecalls:$('import-recalls').checked});
   output.textContent=`Nuovi ${data.created} · Aggiornati ${data.updated} · Già aggiornati ${data.unchanged} · Dati più vecchi ${data.stale} · Fuori perimetro o referente non riconosciuto ${data.skipped}.`;
   try{await loadLeads(false)}catch{output.textContent+=' Ricarica la pagina per vedere i dati aggiornati.';}
  }catch(error){output.textContent=error.message||'Importazione non riuscita. Puoi riprovare con lo stesso file.';}
@@ -713,6 +727,8 @@ async function loadLeads(initial=true){
  activeUser=user.uid;
  activeName=profile.nome+' '+profile.cognome;
  $('import-open').hidden=!['consulente','responsabile','segreteria'].includes(profile.ruolo);
+ $('import-recall-option').hidden=profile.permessi?.gestisce_reminder===false;
+ $('import-recalls').checked=false;
  editPermissions={note:profile.permessi?.modifica_timeline!==false,confirm:['responsabile','segreteria'].includes(profile.ruolo),state:profile.permessi?.cambia_stato!==false,recall:profile.permessi?.gestisce_reminder!==false};
  const ids=leadOwnerIds(user,profile);
  setManualLeadPeople(db,ids,user,profile);

@@ -77,13 +77,19 @@ test('counts existing CRM leads once, alongside mail leads, in the Rome calendar
 test('i richiami escludono gli stati chiusi e usano lo stato CRM effettivo', () => {
   const crm = fs.readFileSync(require.resolve('../main/crm-lead-2026.html'), 'utf8');
   const recall = crm.slice(crm.indexOf('const closedRecallStates'), crm.indexOf('function recallRow'));
-  const recallDate = vm.runInNewContext(recall + '\nrecallDate');
-  const scheduled = {when: '11/12, 10:00', order: 39};
+  const {recallClosed, recallClock, recallExpired, recallDate} = vm.runInNewContext(
+    recall + '\n({recallClosed, recallClock, recallExpired, recallDate})'
+  );
   for (const rawState of ['REF-NOINT', 'NOFIN', 'RICECC', 'IMPCON', 'DUPL', 'DUPL-A', 'DECL', 'LEAD2', 'FUORIZONA']) {
-    assert.equal(recallDate({...scheduled, rawState}), null, rawState);
+    assert(recallClosed({rawState, crmState: 'REF-REC'}), rawState);
   }
-  assert.equal(recallDate({...scheduled, crmState: 'DECL', rawState: 'REF-REC'}), null);
-  assert(recallDate({...scheduled, crmState: 'REF-REC', rawState: 'DECL'}));
+  assert(recallClosed({crmState: 'DECL', rawState: 'REF-REC'}));
+  assert(!recallClosed({crmState: 'REF-REC', rawState: 'ASSREF'}));
+  const now = recallClock(new Date('2026-12-11T12:25:00Z'));
+  assert.equal(now.day, '2026-12-11');
+  assert.equal(now.time, '13:25');
+  assert(recallExpired(recallDate({when:'11/12, 12:57',order:39}), now));
+  assert(!recallExpired(recallDate({when:'11/12, 13:30',order:39}), now));
 });
 
 test('la conferma collega lead e scheda insieme e rifiuta una seconda associazione', async () => {
@@ -138,4 +144,30 @@ test('la conferma collega lead e scheda insieme e rifiuta una seconda associazio
   await assert.rejects(association.exports.linkConsultationLead({auth, data: {...data, practiceId: 'p2'}}),
     {code: 'failed-precondition'});
   assert.equal(lead.practiceLink.id, 'p1');
+});
+
+test('il riallineamento esplicito corregge i richiami precedenti e rispetta la protezione dai file vecchi', () => {
+  const importFile = require.resolve('../functions/src/crm-lead-import');
+  const crmImport = {exports: {}};
+  vm.runInNewContext(fs.readFileSync(importFile, 'utf8'), {
+    module: crmImport,
+    exports: crmImport.exports,
+    require: name => name === 'firebase-functions/v2/https' ? {onCall: (_, fn) => fn} : {},
+  });
+  const merge = crmImport.exports.mergeLead;
+  const old = {
+    rawState: 'REF-REC', credipassStatusAt: '2026-12-01T10:00:00',
+    when: '28/11, 16:30', order: 2, owner_uid: 'one', received_uid: 'one',
+  };
+  const incoming = {
+    id: '12345', rawState: 'REF-REC', changedAt: '2026-12-11T11:00:00',
+    createdKey: '2026-11-01T00:00:00', when: '14/12, 11:01', order: 49,
+  };
+  const owner = {id: 'one', label: 'Consulente'};
+  const normal = merge(old, incoming, owner, '11/12/2026');
+  assert.equal(normal.patch.when, undefined);
+  const updated = {...old, ...normal.patch};
+  assert.equal(merge(updated, incoming, owner, '11/12/2026', true).patch.when, '14/12, 11:01');
+  assert.equal(merge(updated, {...incoming, when: '', order: null}, owner, '11/12/2026', true).patch.order, null);
+  assert.equal(merge(updated, {...incoming, changedAt: '2026-11-30T00:00:00'}, owner, '11/12/2026', true).kind, 'stale');
 });

@@ -70,7 +70,7 @@ function details(row) {
   return rest;
 }
 
-function mergeLead(old,row,resolved,now) {
+function mergeLead(old,row,resolved,now,replaceRecalls = false) {
   const seenAt = old?.credipassStatusAt || stamp(old?.events?.find(e=>e.type==='Ultimo cambio stato da Credipass')?.date) || '';
   const event = (type,body,date) => ({type,body,author:'Import Credipass',date});
   const data = details(row);
@@ -109,7 +109,7 @@ function mergeLead(old,row,resolved,now) {
     patch.practiceReview=false;
   }
   const recallUnchanged=old.credipassSnapshot&&old.when===old.credipassSnapshot.when&&old.order===old.credipassSnapshot.order;
-  if (recallUnchanged || (!old.when&&old.credipassSnapshot===undefined)) {
+  if (replaceRecalls || recallUnchanged || (!old.when&&old.credipassSnapshot===undefined)) {
     if(old.when!==data.when||old.order!==data.order)Object.assign(patch,{when:data.when,order:data.order});
   }
   for (const [key,value] of Object.entries(data)) {
@@ -130,6 +130,10 @@ exports.importaLeadCredipass2026=onCall({region:'us-central1',timeoutSeconds:540
   const caller=profiles.docs.find(doc=>doc.id===uid)?.data();
   if (!caller||caller.attivo===false||!['consulente','responsabile','segreteria'].includes(caller.ruolo)) {
     throw new HttpsError('permission-denied','Il profilo non è abilitato a importare lead.');
+  }
+  const replaceRecalls = request.data?.replaceRecalls === true;
+  if (replaceRecalls && caller.permessi?.gestisce_reminder === false) {
+    throw new HttpsError('permission-denied','Il profilo non è abilitato a modificare i richiami.');
   }
   const scope=new Set(caller.ruolo!=='consulente'&&Array.isArray(caller.collaboratori_visibili)?caller.collaboratori_visibili:[]);
   if(caller.ruolo!=='segreteria')scope.add(uid);
@@ -158,7 +162,7 @@ exports.importaLeadCredipass2026=onCall({region:'us-central1',timeoutSeconds:540
       return db.runTransaction(async tx=>{
         const old=(await tx.get(ref)).data();
         if(old&&!scope.has(old.owner_uid))return 'skipped';
-        const result=mergeLead(old,row,resolved,now);
+        const result=mergeLead(old,row,resolved,now,replaceRecalls);
         if(result.patch)tx.set(ref,result.patch,{merge:true});
         return result.kind;
       });
