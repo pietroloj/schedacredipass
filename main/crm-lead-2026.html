@@ -99,7 +99,6 @@ main{display:block;width:min(1420px,94vw)}
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
-<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-functions.js"></script>
 <script src="/main/config/firebase.js"></script>
 <script src="/main/auth-guard.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -525,8 +524,18 @@ $('import-form').onsubmit=async event=>{
    reader.onerror=reject;
    reader.readAsDataURL(file);
   });
-  const call=firebase.app().functions('us-central1').httpsCallable('importaLeadCredipass2026',{timeout:540000});
-  const {data}=await call({file:encoded,replaceRecalls:$('import-recalls').checked});
+  const user=firebase.auth().currentUser;
+  if(!user)throw Error('Accedi di nuovo al CRM prima di importare.');
+  const token=await user.getIdToken(true);
+  const projectId=firebase.app().options.projectId;
+  const response=await fetch('https://us-central1-'+projectId+'.cloudfunctions.net/importaLeadCredipass2026',{
+   method:'POST',
+   headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+   body:JSON.stringify({data:{file:encoded,replaceRecalls:$('import-recalls').checked}})
+  });
+  const reply=await response.json();
+  if(!response.ok||reply.error||!reply.result)throw Error(reply.error?.message||'Importazione non riuscita.');
+  const data=reply.result;
   output.textContent=`Nuovi ${data.created} · Aggiornati ${data.updated} · Già aggiornati ${data.unchanged} · Dati più vecchi ${data.stale} · Fuori perimetro o referente non riconosciuto ${data.skipped}.`;
   try{await loadLeads(false)}catch{output.textContent+=' Ricarica la pagina per vedere i dati aggiornati.';}
  }catch(error){output.textContent=error.message||'Importazione non riuscita. Puoi riprovare con lo stesso file.';}
