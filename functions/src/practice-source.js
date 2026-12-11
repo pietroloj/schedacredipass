@@ -1055,9 +1055,43 @@ const dashboardGestionaleDati =
       const now =
         Date.now();
 
-      const leadSnap = await db.collection('acquisizione_lead').get();
+      const crmOwnerUids = new Set(role === 'consulente' ? [] : directVisible);
+      if (role === 'segreteria') crmOwnerUids.delete(uid);
+      else crmOwnerUids.add(uid);
+
+      const [leadSnap, crmSnapshots] = await Promise.all([
+        db.collection('acquisizione_lead').get(),
+        role === 'admin'
+          ? Promise.all([db.collection('crm_leads_2026').get()])
+          : Promise.all([...crmOwnerUids].map(ownerUid =>
+              db.collection('crm_leads_2026').where('owner_uid', '==', ownerUid).get()
+            )),
+      ]);
       const reconciliation = require('./lead-reconciliation');
-      const accessibleLeads = leadSnap.docs.map(doc=>({id:doc.id,...(doc.data()||{})})).filter(lead=>role==='admin'||leadOwnerUids.has(cleanText(lead.consultantUid)));
+      const {day: periodDay} = require('./dashboard-period');
+      const {displaySource} = require('./lead-display');
+      const romeDay = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Europe/Rome'});
+      const crmLeads = crmSnapshots.flatMap(snapshot => snapshot.docs.map(doc => {
+        const lead = doc.data();
+        const createdAt = lead.createdAt?.toDate?.();
+        const createdDay = periodDay(lead.createdKey) || periodDay(lead.created)
+          || (createdAt ? romeDay.format(createdAt) : '');
+        return {
+          leadId: /^\d+$/.test(doc.id) ? doc.id : null,
+          consultantUid: cleanText(lead.owner_uid),
+          name: lead.name,
+          source: lead.source === '—' ? '' : lead.source,
+          subchannel: lead.subchannel === '—' ? '' : lead.subchannel,
+          partner: lead.agency === '—' ? '' : lead.agency,
+          received: createdDay ? new Date(createdDay + 'T12:00:00Z') : null,
+        };
+      }));
+      const crmLeadIds = new Set(crmLeads.map(lead => lead.leadId).filter(Boolean));
+      const mailLeads = leadSnap.docs.map(doc => doc.data()).filter(lead =>
+        (role === 'admin' || leadOwnerUids.has(cleanText(lead.consultantUid)))
+        && !crmLeadIds.has(cleanText(lead.leadId))
+      );
+      const accessibleLeads = [...crmLeads, ...mailLeads];
       const involvedOwners=[...new Set([...accessibleLeads.map(l=>cleanText(l.consultantUid)),...accessiblePractices.map(reconciliation.owner)].filter(Boolean))];
       const involvedProfiles=await Promise.all(involvedOwners.map(id=>db.collection('consulenti').doc(id).get()));
       const profileByUid=Object.fromEntries(involvedProfiles.map((snap,i)=>[involvedOwners[i],snap.data()||{}]));
@@ -1067,16 +1101,15 @@ const dashboardGestionaleDati =
       let leadTotal = 0;
       for (let leadIndex=0;leadIndex<accessibleLeads.length;leadIndex++) {
         const lead = accessibleLeads[leadIndex];
-        const received = lead.receivedAt?.toDate?.();
-        const day = received ? new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome'}).format(received) : '';
+        const received = lead.received || lead.receivedAt?.toDate?.();
+        const day = received ? romeDay.format(received) : '';
         if (periodStart && (!day || day < periodStart || day > periodEnd)) continue;
-        const source = require('./lead-display').displaySource(lead);
+        const source = displaySource(lead);
         leadCounts[source] = (leadCounts[source] || 0) + 1;
         const practice = matched.linked.get(leadIndex);
         leadItems.push({name:cleanText(lead.name,160) || 'Nome non disponibile', date:received?.toISOString() || null, source, consultantUid:cleanText(lead.consultantUid), practiceId:practice?.id||null, practiceConsultantUid:practice?reconciliation.owner(practice):null, matchStatus:practice?'collegata':matched.ambiguousLeadIndices.has(leadIndex)?'da_verificare':'non_collegata'});
         leadTotal++;
       }
-      const periodDay = require('./dashboard-period').day;
       for(const practice of leadPeriodPractices){
         if(!reconciliation.explicitDirect(practice)||matched.linkedPracticeIds.has(practice.id))continue;
         const day=periodDay(practice.data_consulenza)||periodDay(practice.createdAt)||periodDay(practice.creato_il)||periodDay(practice.data_creazione);
