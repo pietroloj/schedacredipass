@@ -160,7 +160,10 @@
   }
 
   function groupOf(row) {
-    return row.sourceKey || keyOf(row.source);
+    return (row.sourceKey || keyOf(row.source)).replace(/^professione casa(?= |$)/, 'professionecasa');
+  }
+  function sourceName(row) {
+    return String(row.source || '').replace(/^professione[ _-]*casa(?=\W|$)/i, 'Professionecasa');
   }
 
   function show(groups, leadItems = [], records = [], timelineApi, coverage = {}) {
@@ -195,7 +198,7 @@
       const current = selector.value;
       const available = new Map();
       for (const row of allRecords.filter(inScope)) {
-        if (groupOf(row)) available.set(groupOf(row), row.source);
+        if (groupOf(row)) available.set(groupOf(row), sourceName(row));
       }
       selector.replaceChildren(new Option('Tutte le provenienze',''), ...[...available]
         .sort((a,b) => (a[1] || '').localeCompare(b[1] || '', 'it'))
