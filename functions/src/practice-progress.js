@@ -1,0 +1,144 @@
+'use strict';
+
+const {norm, practiceStarted} = require('./lead-reconciliation');
+const {day} = require('./dashboard-period');
+const {ms} = require('./dashboard-metrics');
+const romeCalendar = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Rome', year:'numeric', month:'2-digit'});
+
+const stages = {
+  documents: ['attesa_documenti', 'raccolta_documentale'],
+  bank: ['caricato_banca'],
+  appraisal: ['attesa_perizia', 'perizia_in_corso', 'perizia_ok', 'perizia_ko'],
+  stipulated: ['stipulato', 'stipulata'],
+};
+
+function practiceProgress(practice) {
+  const current = String(practice.stato_pratica || '').trim().toLowerCase();
+  const events = Array.isArray(practice.attivita_interne) ? practice.attivita_interne : [];
+  const evidence = new Set([current, ...events.map(event =>
+    String(event?.stato || event?.meta?.stato || '').trim().toLowerCase()
+  )]);
+  const started = [...evidence].some(stato_pratica => practiceStarted({stato_pratica}));
+  const datedStates = events.map(event => [
+    String(event?.stato || event?.meta?.stato || '').trim().toLowerCase(),
+    ms(event?.creato_il || event?.data_ms || event?.data),
+  ]);
+  if (!practice.report_origin) datedStates.push([current, ms(practice.stato_pratica_aggiornato_il)]);
+  const firstReached = Object.fromEntries(Object.entries(stages).flatMap(([key, states]) => {
+    const dates = datedStates.filter(([state, date]) => date && states.includes(state)).map(([, date]) => date);
+    return dates.length ? [[key, romeCalendar.format(new Date(Math.min(...dates)))]] : [];
+  }));
+  return {
+    consultation: Boolean(day(practice.data_consulenza) || practice.ultimo_aggiornamento_scheda
+      || practice.scheda_consulenza_pdf_path || practice.scheda_consulenza_pdf_url),
+    started,
+    firstReached,
+    current: current || 'da_verificare',
+    reached: Object.keys(stages).filter(stage => stages[stage].some(state => evidence.has(state))),
+  };
+}
+
+function summarizePractices(items) {
+  const current = new Map();
+  const reached = Object.fromEntries(Object.keys(stages).map(key => [key, 0]));
+  const trends = Object.fromEntries(Object.keys(stages).map(key => [key, {}]));
+  let consultations = 0;
+  let started = 0;
+  let open = 0;
+  const closed = new Set(['stipulato', 'stipulata', 'rinunciata', 'rifiutata', 'declinata', 'annullata']);
+  for (const item of items) {
+    current.set(item.current, (current.get(item.current) || 0) + 1);
+    consultations += Number(item.consultation);
+    started += Number(item.started);
+    if (!closed.has(item.current)) open++;
+    for (const stage of item.reached) reached[stage]++;
+    for (const [stage, month] of Object.entries(item.firstReached)) {
+      trends[stage][month] = (trends[stage][month] || 0) + 1;
+    }
+  }
+  return {total: items.length, consultations, started, open, current: Object.fromEntries(current), reached, trends};
+}
+
+function sourceCategory(label) {
+  const source = norm(label);
+  if (!source || source.includes('da verificare')) return 'unknown';
+  if (/^dirett[oa]( |$)/.test(source)) return 'direct';
+  if (/^(professione ?casa|agenzia immobiliare)( |$)/.test(source)) return 'agency';
+  if (/^(segnalator[ei]|passaparola)( |$)/.test(source)) return 'referrer';
+  return 'other';
+}
+
+function practiceAttribution(practice, linkedSources) {
+  const legacy = practice.provenienza || {};
+  const type = String(practice.tipo_fonte_pratica || '').trim().toUpperCase();
+  const who = String(practice.segnalatore_riferimento || legacy.segnalatoDa || '').trim();
+  if (type === 'AGENZIA_IMMOBILIARE' || (!type && legacy.categoria === 'agenzia_immobiliare')) {
+    return {source: String(practice.segnalatore_riferimento || legacy.agenziaNome || 'Agenzia non specificata').trim(),
+      category:'agency', referrer:''};
+  }
+  if (type === 'SEGNALATORE' || (!type && legacy.categoria === 'passaparola')) {
+    return {source: who || 'Segnalatore non specificato', category:'referrer', referrer:who};
+  }
+  if (type === 'DIRETTA' || (!type && legacy.categoria === 'diretto')) {
+    return {source:'Diretto', category:'direct', referrer:''};
+  }
+  const source = linkedSources.get(practice.id)
+    || (legacy.categoria === 'web' && legacy.canaleWeb)
+    || (legacy.categoria === 'altro' && legacy.altroDettaglio)
+    || 'Provenienza da verificare';
+  const category = sourceCategory(source);
+  return {source, category:category === 'direct' ? 'unknown' : category, referrer:''};
+}
+
+function practiceSource(practice, linkedSources) {
+  return practiceAttribution(practice, linkedSources).source;
+}
+
+function progressBySource(leadItems, portfolio, linkedSources) {
+  const sources = new Map();
+  function group(label) {
+    const key = norm(label) || 'da verificare';
+    if (!sources.has(key)) {
+      sources.set(key, {key, label: label || 'Da verificare', leads: 0, review: 0,
+        estimated: 0, confirmed: new Map(), portfolio: new Map(), months: new Map()});
+    }
+    return sources.get(key);
+  }
+
+  for (const item of leadItems) {
+    if (item.matchStatus === 'diretta') continue;
+    const source = group(item.source);
+    source.leads++;
+    const month = String(item.date || '').slice(0, 7);
+    if (month) source.months.set(month, (source.months.get(month) || 0) + 1);
+    if (item.matchStatus === 'da_verificare') source.review++;
+    if (item.practiceId && item.progress) {
+      if (item.confirmedLink) source.confirmed.set(item.practiceId, item.progress);
+      else source.estimated++;
+    }
+  }
+
+  for (const practice of portfolio) {
+    group(practiceSource(practice, linkedSources)).portfolio.set(practice.id, practiceProgress(practice));
+  }
+
+  const total = {key: '', label:'Tutte le provenienze', leads:0, review:0, estimated:0,
+    confirmed:new Map(), portfolio:new Map(), months:new Map()};
+  for (const item of sources.values()) {
+    total.leads += item.leads;
+    total.review += item.review;
+    total.estimated += item.estimated;
+    for (const [id, progress] of item.confirmed) total.confirmed.set(id, progress);
+    for (const [id, progress] of item.portfolio) total.portfolio.set(id, progress);
+    for (const [month, count] of item.months) total.months.set(month, (total.months.get(month) || 0) + count);
+  }
+  const groups = sources.size ? [total, ...[...sources.values()].sort((a, b) => a.label.localeCompare(b.label, 'it'))] : [];
+  return groups.map(item => ({
+    key: item.key, label: item.label, leads: item.leads, review: item.review, estimated: item.estimated,
+    confirmed: summarizePractices([...item.confirmed.values()]),
+    portfolio: summarizePractices([...item.portfolio.values()]),
+    months: Object.fromEntries([...item.months.entries()].sort()),
+  }));
+}
+
+module.exports = {practiceProgress, practiceAttribution, sourceCategory, progressBySource};

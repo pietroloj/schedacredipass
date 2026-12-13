@@ -3600,4 +3600,8 @@ const leadAssociation = require('./lead-association');
 exports.findConsultationLead = leadAssociation.findConsultationLead;
 exports.linkConsultationLead = leadAssociation.linkConsultationLead;
 exports.createLeadFromConsultation = leadAssociation.createLeadFromConsultation;
+const practiceTimeline = require('./practice-timeline');
+exports.readPracticeTimeline = practiceTimeline.readPracticeTimeline;
+exports.addPracticeTimelineNote = practiceTimeline.addPracticeTimelineNote;
+
 exports.importPracticeReport = require("./practice-report-import").importPracticeReport;

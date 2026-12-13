@@ -1070,6 +1070,7 @@ const dashboardGestionaleDati =
       const reconciliation = require('./lead-reconciliation');
       const {day: periodDay} = require('./dashboard-period');
       const {displaySource} = require('./lead-display');
+      const {practiceProgress, practiceAttribution, sourceCategory, progressBySource} = require('./practice-progress');
       const romeDay = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Europe/Rome'});
       const crmLeads = crmSnapshots.flatMap(snapshot => snapshot.docs.map(doc => {
         const lead = doc.data();
@@ -1100,6 +1101,9 @@ const dashboardGestionaleDati =
       const involvedProfiles=await Promise.all(involvedOwners.map(id=>db.collection('consulenti').doc(id).get()));
       const profileByUid=Object.fromEntries(involvedProfiles.map((snap,i)=>[involvedOwners[i],snap.data()||{}]));
       const matched = reconciliation.reconcile(accessibleLeads,accessiblePractices,profileByUid);
+      const linkedSources = new Map([...matched.linked].flatMap(([index, practice]) =>
+        reconciliation.confirmedPracticeId(accessibleLeads[index]) === practice.id
+          ? [[practice.id, displaySource(accessibleLeads[index])]] : []));
       const leadCounts = {};
       const leadItems = [];
       let leadTotal = 0;
@@ -1111,7 +1115,7 @@ const dashboardGestionaleDati =
         const source = displaySource(lead);
         leadCounts[source] = (leadCounts[source] || 0) + 1;
         const practice = matched.linked.get(leadIndex);
-        leadItems.push({name:cleanText(lead.name,160) || 'Nome non disponibile', date:received?.toISOString() || null, source, consultantUid:cleanText(lead.consultantUid), practiceId:practice?.id||null, practiceConsultantUid:practice?reconciliation.owner(practice):null, practiceStarted:reconciliation.practiceStarted(practice), confirmedLink:Boolean(practice && reconciliation.confirmedPracticeId(lead) === practice.id), matchStatus:practice?'collegata':matched.ambiguousLeadIndices.has(leadIndex)?'da_verificare':'non_collegata'});
+        leadItems.push({name:cleanText(lead.name,160) || 'Nome non disponibile', date:received?.toISOString() || null, source, sourceCategory:sourceCategory(source), consultantUid:cleanText(lead.consultantUid), practiceId:practice?.id||null, practiceConsultantUid:practice?reconciliation.owner(practice):null, practiceStarted:reconciliation.practiceStarted(practice), progress:practice ? practiceProgress(practice) : null, confirmedLink:Boolean(practice && reconciliation.confirmedPracticeId(lead) === practice.id), matchStatus:practice?'collegata':matched.ambiguousLeadIndices.has(leadIndex)?'da_verificare':'non_collegata'});
         leadTotal++;
       }
       for(const practice of leadPeriodPractices){
@@ -1626,9 +1630,29 @@ const dashboardGestionaleDati =
         );
 
 
+      const progressRecords = practices.map(practice => {
+        const attribution = practiceAttribution(practice, linkedSources);
+        return {
+          id: practice.id,
+          name: practiceDisplayName(practice),
+          ...attribution, sourceKey: reconciliation.norm(attribution.source),
+          consultantUid: reconciliation.owner(practice),
+          consultant: leadOwnerNames[reconciliation.owner(practice)] || 'Non indicato',
+          purpose: cleanText(practice.finalita, 120),
+          bank: cleanText(practice.banca_nome || practice.banca, 120),
+          bankReference: cleanText(practice.numero_pratica_banca, 120),
+          consultationDate: periodDay(practice.data_consulenza),
+          updated: periodDay(practice.stato_pratica_aggiornato_il),
+          verifiedLead: linkedSources.has(practice.id),
+          ...practiceProgress(practice),
+        };
+      });
+
       return {
-        ok:
-          true,
+        ok: true,
+        practiceProgress: progressBySource(leadItems, practices, linkedSources),
+        practiceProgressRecords: progressRecords,
+        practiceProgressCoverage: {excludedUndated: periodExcludedUndated},
         leadAcquisition:{total:leadTotal,funnel:leadFunnel, sources:leadCounts, conversions:leadConversions, agencyPracticeCounts:leadAgencyCounts, items:leadItems.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))},
 
         /*

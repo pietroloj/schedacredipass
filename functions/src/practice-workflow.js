@@ -16,10 +16,50 @@ function agencyChange(before,after){
  if(changed&&before.tipo_fonte_pratica==='AGENZIA_IMMOBILIARE'&&type!=='AGENZIA_IMMOBILIARE')return {categoria:type==='SEGNALATORE'?'passaparola':'diretto',agenziaId:null,agenziaNome:null};
  return null;
 }
+function observedTransition(before, after, updateTime, eventId) {
+ if (!before?.stato_pratica || !after.stato_pratica || before.stato_pratica === after.stato_pratica) return null;
+ const prior = Array.isArray(before.attivita_interne) ? before.attivita_interne : [];
+ const latest = Array.isArray(after.attivita_interne) ? after.attivita_interne : [];
+ const existing = latest.some(entry => entry?.tipo === 'stato_automatico'
+  && entry.stato === after.stato_pratica
+  && !prior.some(old => old?.tipo === entry.tipo && old.creato_il === entry.creato_il && old.stato === entry.stato));
+ if (existing) return null;
+ return {tipo:'stato_registrato', titolo:'Cambio stato pratica', stato:after.stato_pratica,
+  stato_precedente:before.stato_pratica, creata_da_evento:eventId, creato_il:updateTime.toDate().toISOString()};
+}
+
 exports.synchronizePracticeWorkflow=onDocumentWritten({document:'pratiche_mutuo/{practiceId}',region:'us-central1'},async event=>{
- if(!event.data?.after.exists)return;const snapshot=event.data.after,patch=changes(event.data.before.exists?event.data.before.data():null,snapshot.data());const agency=agencyChange(event.data.before.exists?event.data.before.data():null,snapshot.data());if(agency)patch.provenienza=agency;if(!Object.keys(patch).length)return;
- await admin.firestore().runTransaction(async tx=>{const current=await tx.get(snapshot.ref);if(!current.exists||!current.updateTime.isEqual(snapshot.updateTime))return;let agencyRef,agencySnap;if(agency?.agenziaId){agencyRef=admin.firestore().collection("agenzie_immobiliari").doc(agency.agenziaId);agencySnap=await tx.get(agencyRef);}if(patch.stato_pratica){patch.stato_pratica_aggiornato_il=admin.firestore.FieldValue.serverTimestamp();patch.attivita_interne=admin.firestore.FieldValue.arrayUnion({tipo:'stato_automatico',titolo:'Stato aggiornato automaticamente',stato:patch.stato_pratica,creato_il:new Date().toISOString(),descrizione:'Aggiornamento del flusso documentale'});}if(agencyRef&&!agencySnap.exists)tx.set(agencyRef,{nome:agency.agenziaNome,attiva:true});tx.update(snapshot.ref,patch);});
+ if (!event.data?.after.exists) return;
+ const snapshot = event.data.after;
+ const before = event.data.before.exists ? event.data.before.data() : null;
+ const after = snapshot.data();
+ const patch = changes(before, after);
+ const agency = agencyChange(before, after);
+ const observed = observedTransition(before, after, snapshot.updateTime, event.id);
+ if (agency) patch.provenienza = agency;
+ if (!observed && !Object.keys(patch).length) return;
+ await admin.firestore().runTransaction(async tx => {
+  const current = await tx.get(snapshot.ref);
+  if (!current.exists) return;
+  const fresh = current.updateTime.isEqual(snapshot.updateTime);
+  const next = fresh ? {...patch} : {};
+  let agencyRef, agencySnap;
+  if (fresh && agency?.agenziaId) {
+   agencyRef = admin.firestore().collection('agenzie_immobiliari').doc(agency.agenziaId);
+   agencySnap = await tx.get(agencyRef);
+  }
+  const events = observed ? [observed] : [];
+  if (next.stato_pratica) {
+   next.stato_pratica_aggiornato_il = admin.firestore.FieldValue.serverTimestamp();
+   events.push({tipo:'stato_automatico', titolo:'Stato aggiornato automaticamente', stato:next.stato_pratica,
+    creato_il:new Date().toISOString(), descrizione:'Aggiornamento del flusso documentale'});
+  }
+  if (events.length) next.attivita_interne = admin.firestore.FieldValue.arrayUnion(...events);
+  if (agencyRef && !agencySnap.exists) tx.set(agencyRef, {nome:agency.agenziaNome, attiva:true});
+  if (Object.keys(next).length) tx.update(snapshot.ref, next);
+ });
 });
+exports.observedTransition = observedTransition;
 exports.changes=changes;
 
 exports.agencyChange=agencyChange;
