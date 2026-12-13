@@ -43,7 +43,7 @@ function confirmedPracticeId(lead) {
 const startedStates = new Set([
   'attesa_documenti', 'in_verifica', 'istruttoria', 'in_istruttoria', 'integrazione_documenti',
   'caricato_banca', 'in_lavorazione', 'valutazione_reddituale', 'integrazione_banca',
-  'deliberata', 'delibera_reddituale_ok', 'delibera_reddituale_ko', 'attesa_perizia',
+  'voucher_approvato', 'deliberata', 'delibera_reddituale_ok', 'delibera_reddituale_ko', 'attesa_perizia',
   'perizia_in_corso', 'perizia_ok', 'perizia_ko', 'attesa_documentazione_notarile',
   'pre_stipula', 'chiamata_atto', 'stipulato', 'stipulata',
 ]);

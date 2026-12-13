@@ -750,7 +750,7 @@ Object.entries(CredipassStates).forEach(([k,v])=>STATO_PRATICA_CONFIG[k]={...(ST
             tuttiIClienti.sort((a,b) => dateValue(b.dati.data_consulenza) - dateValue(a.dati.data_consulenza) || a.idOriginale.localeCompare(b.idOriginale));
             const statusFilter = document.getElementById('statusFilter');
             statusFilter.replaceChildren(new Option('Tutti gli stati', ''));
-            [...new Set(tuttiIClienti.map(c => c.dati.stato_pratica || 'da_istruire'))].forEach(stato => statusFilter.add(new Option(getStatoPraticaConfig(stato).label, stato)));
+            [...new Set([...Object.keys(CredipassStates), ...tuttiIClienti.map(c => c.dati.stato_pratica || 'da_istruire')])].forEach(stato => statusFilter.add(new Option(getStatoPraticaConfig(stato).label, stato)));
             document.getElementById("searchInput").value=sessionStorage.getItem("credipass-archive-search")||"";
             statusFilter.value=sessionStorage.getItem("credipass-archive-state")||"";
             filtraClienti();

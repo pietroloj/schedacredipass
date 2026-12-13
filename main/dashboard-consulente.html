@@ -1724,7 +1724,7 @@ document.addEventListener(
             </div>
 
             <div class="practice-status-controls">
-                <select id="statoPraticaSelect" class="practice-status-select" onchange="salvaStatoPratica(this.value)"><option value="da_istruire">Da avviare</option><option value="attesa_documenti">In raccolta documenti</option><option value="in_verifica">In verifica</option><option value="caricato_banca">Caricata in banca</option><option value="valutazione_reddituale">In istruttoria banca</option><option value="integrazione_banca">In integrazione banca</option><option value="pre_stipula">Pre-stipula</option><option value="stipulato">Stipulata</option><option value="sospesa">Sospesa</option><option value="rinunciata">Rinunciata</option></select>
+                <select id="statoPraticaSelect" class="practice-status-select" onchange="salvaStatoPratica(this.value)"><option value="da_istruire">Da avviare</option><option value="attesa_documenti">In raccolta documenti</option><option value="in_verifica">In verifica</option><option value="caricato_banca">Caricata in banca</option><option value="valutazione_reddituale">In istruttoria banca</option><option value="integrazione_banca">In integrazione banca</option><option value="voucher_approvato">Voucher approvato</option><option value="pre_stipula">Pre-stipula</option><option value="stipulato">Stipulata</option><option value="sospesa">Sospesa</option><option value="rinunciata">Rinunciata</option></select>
 
                 <span id="statoPraticaBadge" class="practice-status-badge" style="background:#6c757d;">
                     <i class="fas fa-circle"></i> Da istruire
@@ -1738,7 +1738,7 @@ document.addEventListener(
 
         <div id="statoPraticaUpdated" class="practice-status-updated"></div>
 
-<div style="overflow-x:auto"><div class="practice-progress" id="practiceProgress"><div class="progress-step" data-step="0"><div class="progress-dot">1</div><div class="progress-label">Da avviare</div></div><div class="progress-step" data-step="1"><div class="progress-dot">2</div><div class="progress-label">In raccolta documenti</div></div><div class="progress-step" data-step="2"><div class="progress-dot">3</div><div class="progress-label">In verifica</div></div><div class="progress-step" data-step="3"><div class="progress-dot">4</div><div class="progress-label">Caricata in banca</div></div><div class="progress-step" data-step="4"><div class="progress-dot">5</div><div class="progress-label">In istruttoria banca</div></div><div class="progress-step" data-step="5"><div class="progress-dot">6</div><div class="progress-label">In integrazione banca</div></div><div class="progress-step" data-step="6"><div class="progress-dot">7</div><div class="progress-label">Pre-stipula</div></div><div class="progress-step" data-step="7"><div class="progress-dot">8</div><div class="progress-label">Stipulata</div></div></div></div>
+<div style="overflow-x:auto"><div class="practice-progress" id="practiceProgress"><div class="progress-step" data-step="0"><div class="progress-dot">1</div><div class="progress-label">Da avviare</div></div><div class="progress-step" data-step="1"><div class="progress-dot">2</div><div class="progress-label">In raccolta documenti</div></div><div class="progress-step" data-step="2"><div class="progress-dot">3</div><div class="progress-label">In verifica</div></div><div class="progress-step" data-step="3"><div class="progress-dot">4</div><div class="progress-label">Caricata in banca</div></div><div class="progress-step" data-step="4"><div class="progress-dot">5</div><div class="progress-label">In istruttoria banca</div></div><div class="progress-step" data-step="5"><div class="progress-dot">6</div><div class="progress-label">In integrazione banca</div></div><div class="progress-step" data-step="5.5" hidden><div class="progress-dot">•</div><div class="progress-label">Voucher approvato</div></div><div class="progress-step" data-step="6"><div class="progress-dot">7</div><div class="progress-label">Pre-stipula</div></div><div class="progress-step" data-step="7"><div class="progress-dot">8</div><div class="progress-label">Stipulata</div></div></div></div>
         <div class="activity-admin-panel">
             <div class="activity-admin-title">
                 <i class="fas fa-history" style="color:#C99700;"></i>
@@ -2552,24 +2552,24 @@ Object.entries(CredipassStates).forEach(([k,v])=>EMAIL_PROSSIMO_PASSAGGIO[k]=v.n
     function emailFasiHtml(stato) {
         const s = emailStatoNormalizzato(stato);
         const current = getStatoPraticaConfig(s).step;
-        const labels = Object.values(CredipassStates).filter(s=>s.step>=0).map(s=>s.label);
+        const phases = Object.values(CredipassStates).filter(phase => phase.step >= 0 && (!phase.optional || phase.step === current));
 
         return `
         <table width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr>
-                ${labels.map((label, index) => {
+                ${phases.map(({label, step}, index) => {
                     let bg = "#e3e8ee";
                     let fg = "#7d8790";
                     let textColor = "#8a949e";
                     let value = String(index + 1);
 
-                    if (index < current) {
+                    if (step < current) {
                         bg = "#002d72";
                         fg = "#ffffff";
                         textColor = "#002d72";
                         value = "✓";
                     }
-                    else if (index === current) {
+                    else if (step === current) {
                         bg = "#C99700";
                         fg = "#ffffff";
                         textColor = "#8a6800";
@@ -3542,6 +3542,7 @@ Accesso in sola consultazione: non è possibile caricare, eliminare o scaricare 
 
         document.querySelectorAll("#practiceProgress .progress-step").forEach(stepEl => {
             const step = Number(stepEl.dataset.step);
+            if (step === CredipassStates.voucher_approvato.step) stepEl.hidden = stato !== "voucher_approvato";
             stepEl.classList.remove("done", "current");
 
             if (step < cfg.step) stepEl.classList.add("done");
