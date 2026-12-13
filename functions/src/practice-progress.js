@@ -19,11 +19,19 @@ function practiceProgress(practice) {
     String(event?.stato || event?.meta?.stato || '').trim().toLowerCase()
   )]);
   const started = [...evidence].some(stato_pratica => practiceStarted({stato_pratica}));
-  const datedStates = events.map(event => [
-    String(event?.stato || event?.meta?.stato || '').trim().toLowerCase(),
-    ms(event?.creato_il || event?.data_ms || event?.data),
-  ]);
-  if (!practice.report_origin) datedStates.push([current, ms(practice.stato_pratica_aggiornato_il)]);
+  const importedAt = ms(practice.report_origin?.importedAt);
+  const updatedAt = ms(practice.stato_pratica_aggiornato_il);
+  const closeToImport = time => importedAt && time && Math.abs(time - importedAt) < 15 * 60 * 1000;
+  const datedStates = events.flatMap(event => {
+    const state = String(event?.stato || event?.meta?.stato || '').trim().toLowerCase();
+    const date = ms(event?.creato_il || event?.data_ms || event?.data);
+    if (event?.tipo === 'stato_automatico' && closeToImport(date)) return [];
+    return [[state, date]];
+  });
+  const updatedIsImport = Boolean(closeToImport(updatedAt));
+  if (!practice.report_origin || (importedAt && updatedAt > importedAt && !updatedIsImport)) {
+    datedStates.push([current, updatedAt]);
+  }
   const firstReached = Object.fromEntries(Object.entries(stages).flatMap(([key, states]) => {
     const dates = datedStates.filter(([state, date]) => date && states.includes(state)).map(([, date]) => date);
     return dates.length ? [[key, romeCalendar.format(new Date(Math.min(...dates)))]] : [];
@@ -32,6 +40,7 @@ function practiceProgress(practice) {
     consultation: Boolean(day(practice.data_consulenza) || practice.ultimo_aggiornamento_scheda
       || practice.scheda_consulenza_pdf_path || practice.scheda_consulenza_pdf_url),
     started,
+    updatedIsImport,
     firstReached,
     current: current || 'da_verificare',
     reached: Object.keys(stages).filter(stage => stages[stage].some(state => evidence.has(state))),

@@ -45,7 +45,7 @@
         ['Provenienza', record.source], ['Consulente', record.consultant], ['Segnalatore', record.referrer],
         ['Stato attuale', record.current ? stateLabel(record.current) : ''],
         ['Arrivo del lead', date(record.date)], ['Data consulenza', date(record.consultationDate)],
-        ['Ultimo cambio stato', date(record.updated)],
+        [record.updatedIsImport ? 'Data registrazione nel gestionale' : 'Ultimo aggiornamento stato', date(record.updated)],
         ['Finalità', record.purpose], ['Banca', record.bank], ['Numero pratica in banca', record.bankReference],
         ['Tappe registrate', (record.reached || []).map(stage => stages[stage]).filter(Boolean).join(', ')],
       ].filter(([, value]) => value);
@@ -66,18 +66,42 @@
       }
     }
     const items = [...segment.rows].sort((a,b) => (a.name || '').localeCompare(b.name || '', 'it'));
-    list.replaceChildren();
-    for (const record of items) {
-      const button = node('button', undefined, 'progress-record-row');
-      button.type = 'button';
-      button.append(node('strong', record.name || 'Nominativo non disponibile'),
-        node('small', record.current ? stateLabel(record.current) : date(record.date) || 'Lead'));
-      button.onclick = () => open(record, button);
-      list.append(button);
-      buttons.push(button);
+    const search = get('progress-record-search');
+    const body = get('progress-record-items');
+    let limit = 50;
+    function populate() {
+      const match = keyOf(search.value);
+      const filtered = items.filter(record => !match || keyOf(record.name).includes(match));
+      buttons.length = 0;
+      const rows = document.createDocumentFragment();
+      for (const record of filtered.slice(0, limit)) {
+        const button = node('button', undefined, 'progress-record-row');
+        button.type = 'button';
+        button.append(node('strong', record.name || 'Nominativo non disponibile'),
+          node('small', record.current ? stateLabel(record.current) : date(record.date) || 'Lead'));
+        button.onclick = () => open(record, button);
+        rows.append(button);
+        buttons.push(button);
+      }
+      if (filtered.length > limit) {
+        const more = node('button', 'Mostra altre 50 voci', 'progress-load-more');
+        more.type = 'button';
+        more.onclick = () => {
+          const prior = buttons.findIndex(button => button.getAttribute('aria-pressed') === 'true');
+          limit += 50;
+          populate();
+          if (prior >= 0) buttons[prior]?.click();
+          buttons[limit - 50]?.focus();
+        };
+        rows.append(more);
+      }
+      body.replaceChildren(rows);
+      if (!filtered.length) detail.replaceChildren(node('p', 'Nessuna voce corrispondente.', 'empty'));
+      else open(filtered[0], buttons[0]);
     }
-    if (!items.length) detail.replaceChildren(node('p', 'Nessuna voce in questa categoria.', 'empty'));
-    else open(items[0], buttons[0]);
+    search.value = '';
+    search.oninput = () => {limit = 50; populate(); list.scrollTop = 0;};
+    populate();
     list.scrollTop = 0;
     detail.scrollTop = 0;
     if (!dialog.open) dialog.showModal();
@@ -192,6 +216,7 @@
       const coverageList = node('ul', undefined, 'progress-coverage-list');
       const missing = [
         ['Senza provenienza certa', portfolio.filter(record => record.category === 'unknown').length],
+        ['Senza stato attuale registrato', portfolio.filter(record => record.current === 'da_verificare').length],
         ['Senza data di consulenza', portfolio.filter(record => !record.consultationDate).length],
         ['Senza lead confermato, escluse le dirette', portfolio.filter(record => record.category !== 'direct' && !record.verifiedLead).length],
         ['Con tappe registrate senza una data', portfolio.filter(record =>

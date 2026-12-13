@@ -62,3 +62,7 @@
 .progress-coverage-list{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:7px}
 .progress-coverage-list li{padding:8px 10px;background:#f5f8f9;border:1px solid var(--progress-line);border-radius:8px;font-size:12px;display:grid;gap:3px}
 .progress-coverage-list strong{font-size:18px;font-variant-numeric:tabular-nums}
+
+.progress-record-search{display:grid;gap:4px;padding:4px 4px 9px;font-size:12px;color:#526b76;background:#f5f8f9;position:sticky;top:0;z-index:1}
+.progress-record-search input{width:100%;min-width:0;padding:7px;border:1px solid #c9dade;border-radius:6px;background:white;color:#172e3b;font:inherit}
+.progress-load-more{width:100%;margin-top:5px;border:1px solid #c9dade;border-radius:6px;padding:8px;background:white;color:#09635e;cursor:pointer}

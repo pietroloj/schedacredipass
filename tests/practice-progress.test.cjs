@@ -39,6 +39,19 @@ test('legacy markers and import time do not create an unrecorded consultation or
   assert.equal(practiceProgress({stato_pratica:'chiamata_atto'}).reached.includes('stipulated'), false);
 });
 
+test('batch import dates do not become historical milestone dates', () => {
+  const importedAt = '2026-12-13T10:00:00Z';
+  const base = {stato_pratica:'caricato_banca', report_origin:{importedAt},
+    stato_pratica_aggiornato_il:importedAt,
+    attivita_interne:[{tipo:'stato_automatico', stato:'caricato_banca', creato_il:'2026-12-13T10:00:01Z'}]};
+  const imported = practiceProgress(base);
+  assert.deepEqual(imported.reached, ['bank']);
+  assert.deepEqual(imported.firstReached, {});
+  assert.equal(imported.updatedIsImport, true);
+  const later = practiceProgress({...base, stato_pratica:'perizia_ok',
+    stato_pratica_aggiornato_il:'2026-12-16T10:00:00Z'});
+  assert.deepEqual(later.firstReached, {appraisal:'2026-12'});
+});
 test('keeps direct practices, named referrals and agencies distinct', () => {
   const {practiceAttribution} = require('../functions/src/practice-progress');
   const linked = new Map([['p1', 'Diretto']]);

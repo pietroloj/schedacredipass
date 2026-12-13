@@ -240,7 +240,10 @@ td strong{color:var(--navy)}
     <div class="progress-record-header"><div><h2 id="progress-record-title"></h2><p id="progress-record-scope"></p></div>
       <form method="dialog"><button type="submit">Chiudi</button></form></div>
     <div class="progress-record-body">
-      <nav id="progress-record-list" class="progress-record-list" aria-label="Voci della fetta"></nav>
+      <nav id="progress-record-list" class="progress-record-list" aria-label="Voci della fetta">
+        <label class="progress-record-search">Cerca nell’elenco<input type="search" id="progress-record-search" autocomplete="off"></label>
+        <div id="progress-record-items"></div>
+      </nav>
       <section id="progress-record-detail" class="progress-record-detail" aria-live="polite"></section>
     </div>
   </dialog>
