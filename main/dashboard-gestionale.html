@@ -162,7 +162,7 @@ td strong{color:var(--navy)}
 .modal-empty{padding:35px;text-align:center;color:var(--muted);font-size:12px}
 
 </style>
-<script src="/main/js/practice-states.js"></script><script src="/main/js/management-report.js"></script><script src="/main/js/dashboard-date-filters.js"></script></head>
+<script src="/main/js/practice-states.js"></script><script src="/main/js/management-report.js"></script><script src="/main/js/dashboard-date-filters.js"></script><script src="/main/js/practice-report-import-view.js"></script></head>
 <body>
 
 <div class="topbar">
@@ -174,10 +174,25 @@ td strong{color:var(--navy)}
   <div class="top-actions">
     <button class="btn light" onclick="document.getElementById('periodDialog').showModal()">PERIODO</button><button class="btn light" onclick="loadDashboard()">AGGIORNA</button>
     <button class="btn gold" onclick="document.getElementById('reportDialog').showModal()">ESPORTA REPORT</button>
+    <button type="button" class="btn light" id="practice-report-open">Importa elenco pratiche</button>
   </div>
 </div>
 
 <dialog id="periodDialog" style="border:0;border-radius:14px;padding:24px;max-width:480px;width:calc(100% - 32px);color:#0b2a5b;box-shadow:0 15px 60px #001c4680"><form id="periodForm"><h2 style="margin-top:0">Periodo della dashboard</h2><p>Il periodo filtra le consulenze e la data di ricezione dei lead. Le pratiche mostrano lo stato attuale.</p><div style="display:flex;gap:10px;flex-wrap:wrap;margin:15px 0"><button class="btn light" type="button" id="weekCurrent">Questa settimana</button><button class="btn light" type="button" id="weekPrevious">Settimana precedente</button><button class="btn light" type="button" id="monthCurrent">Questo mese</button><button class="btn light" type="button" id="monthPrevious">Mese precedente</button></div><div style="display:flex;gap:12px;flex-wrap:wrap"><label>Dal <input type="date" name="start" required></label><label>Al <input type="date" name="end" required></label></div><p id="periodError" role="status"></p><div style="display:flex;gap:10px;margin-top:16px"><button class="btn gold" type="submit">Applica</button><button class="btn light" type="button" id="periodAll">Tutte le date</button><button class="btn light" type="button" onclick="document.getElementById('periodDialog').close()">Chiudi</button></div></form></dialog>
+<dialog id="practice-report-dialog" style="border:0;border-radius:12px;padding:20px;max-width:min(92vw,1000px);max-height:85vh">
+  <form method="dialog"><button class="btn light" type="submit">Chiudi</button></form>
+  <h2>Importa elenco pratiche</h2>
+  <p>Carica il file preparato dal report. La verifica confronta i nominativi, i codici fiscali e i recapiti con l’archivio. Le corrispondenze univoche con il CRM vengono proposte per il collegamento. I casi dubbi richiedono una verifica manuale.</p>
+  <label for="practice-report-file">File del report (.json)</label>
+  <input id="practice-report-file" type="file" accept=".json,application/json">
+  <button type="button" class="btn light" id="practice-report-preview">Verifica elenco</button>
+  <button type="button" class="btn" id="practice-report-commit" disabled>Applica aggiornamenti</button>
+  <p id="practice-report-result" role="status"></p>
+  <div style="overflow:auto;max-height:48vh"><table>
+    <thead><tr><th>Richiedenti</th><th>Referente</th><th>Stato nel report</th><th>Esito</th><th>Riscontro</th></tr></thead>
+    <tbody id="practice-report-rows"></tbody>
+  </table></div>
+</dialog>
 <dialog id="reportDialog" style="border:0;border-radius:14px;padding:24px;max-width:480px;width:calc(100% - 32px);color:#0b2a5b;box-shadow:0 15px 60px #001c4680"><form id="reportForm"><h2 style="margin-top:0">Esporta report</h2><p>Scegli le sezioni e includi i grafici che ti servono.</p><div style="display:grid;gap:12px;margin:20px 0"><label><input type="checkbox" name="summary" checked> Quadro generale</label><label><input type="checkbox" name="states" checked> Stati delle pratiche</label><label><input type="checkbox" name="sources" checked> Provenienza</label><label><input type="checkbox" name="consultants" checked> Collaboratori</label><label><input type="checkbox" name="agencies" checked> Agenzie immobiliari</label><label><input type="checkbox" name="quality" checked> Qualità operativa e tempi</label><label><input type="checkbox" name="charts" checked> Includi i grafici nelle sezioni selezionate</label></div><p id="reportError" role="status"></p><div style="display:flex;gap:10px"><button type="submit" class="btn gold">Apri report / Salva PDF</button><button type="button" class="btn light" onclick="document.getElementById('reportDialog').close()">Annulla</button></div></form></dialog>
 <div class="wrap"><p id="periodLabel" style="color:#53677b;font-size:12px"></p>
 
@@ -1089,6 +1104,8 @@ function openLeadDialog(source='') {
 document.getElementById('leadOpen').onclick=()=>openLeadDialog();
 document.getElementById('leadTotalOpen').onclick=()=>openLeadDialog();
 document.getElementById('leadHistory').onclick=async()=>{const button=document.getElementById('leadHistory'), status=document.getElementById('leadHistoryStatus');button.disabled=true;button.textContent='Recupero in corso…';status.textContent='Avvio del recupero: collegamento alla casella in corso…';let cursor={folderIndex:0,offset:0}, scanned=0;try{while(true){const result=await fn.httpsCallable('recuperaStoricoLead',{timeout:180000})(cursor);const page=result.data||{};scanned+=Number(page.scanned||0);status.textContent=`Analizzate ${scanned} email nelle cartelle della tua casella…`;if(page.done)break;if(!Number.isInteger(page.folderIndex)||!Number.isInteger(page.offset))throw new Error('Risposta di recupero non valida.');cursor={folderIndex:page.folderIndex,offset:page.offset};}status.textContent=`Recupero completato: ${scanned} email analizzate.`;await loadDashboard();}catch(e){status.textContent=`Recupero interrotto: ${e.message||'errore'}. Puoi riprovare.`;}finally{button.disabled=false;button.textContent='Recupera storico dalla mia casella';}};
+
+window.CredipassPracticeReport.mount(fn.httpsCallable('importPracticeReport', {timeout: 120000}), () => loadDashboard({quiet:true}));
 
 async function loadDashboard() {
 
