@@ -18,6 +18,9 @@ function agencyChange(before,after){
 }
 function observedTransition(before, after, updateTime, eventId) {
  if (!before?.stato_pratica || !after.stato_pratica || before.stato_pratica === after.stato_pratica) return null;
+ if (after.report_alignment?.state === after.stato_pratica
+  && after.report_alignment.updatedAt?.toMillis?.() !== before.report_alignment?.updatedAt?.toMillis?.()) return null;
+
  const prior = Array.isArray(before.attivita_interne) ? before.attivita_interne : [];
  const latest = Array.isArray(after.attivita_interne) ? after.attivita_interne : [];
  const existing = latest.some(entry => entry?.tipo === 'stato_automatico'

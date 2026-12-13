@@ -5,6 +5,8 @@ const {onCall, HttpsError} = require('firebase-functions/v2/https');
 const {staff} = require('./operational-security');
 const {nameKey, names, norm, owner, identityMatches, confirmedPracticeId} = require('./lead-reconciliation');
 
+const {planReconciliation} = require('./report-reconciliation');
+
 const options = {region: 'us-central1', timeoutSeconds: 120};
 const allowedStates = new Set([
   'da_istruire', 'attesa_documenti', 'in_verifica', 'caricato_banca', 'valutazione_reddituale',
@@ -103,6 +105,10 @@ function prepareRows(input) {
       state: clean(row.state).slice(0, 60), rawState: clean(row.rawState).slice(0, 100),
       ownerName: clean(row.ownerName).slice(0, 120), purpose: clean(row.purpose).slice(0, 120),
       reviewReason: clean(row.reviewReason).slice(0, 200),
+      webLeads: (Array.isArray(row.webLeads) ? row.webLeads : []).slice(0, 20)
+        .map(item => ({id:clean(item?.id), rawState:clean(item?.rawState).slice(0,30), ownerName:clean(item?.ownerName).slice(0,120), recall:clean(item?.recall).slice(0,19)}))
+        .filter(item => /^\d{4,20}$/.test(item.id)),
+
     };
   });
 }
@@ -204,6 +210,7 @@ exports.importPracticeReport = onCall(options, async request => {
   if (caller.ruolo !== 'admin') {
     throw new HttpsError('permission-denied', 'Importazione riservata all’amministratore.');
   }
+  const reconcile = request.data?.mode === 'reconcile';
   const rows = prepareRows(request.data?.rows);
   const db = admin.firestore();
   const practices = db.collection('pratiche_mutuo');
@@ -224,11 +231,25 @@ exports.importPracticeReport = onCall(options, async request => {
   function evaluate(practiceSnapshot, leadSnapshot) {
     const docs = practiceSnapshot.docs.map(doc => ({...doc.data(), id: doc.id}));
     const leadDocs = leadSnapshot.docs.map(doc => ({...doc.data(), id: doc.id}));
-    return planImport(rows, docs, leadDocs, profiles, permitted);
+    const plan = planImport(rows, docs, leadDocs, profiles, reconcile ? new Set([...permitted, '']) : permitted);
+    if (!reconcile) return plan;
+    const records = new Map(docs.map(doc => [doc.id, doc]));
+    const inputs = new Map(rows.map(row => [row.key, row]));
+    const byPractice = new Map();
+    for (const result of plan) {
+      if (result.practiceId) byPractice.set(result.practiceId, (byPractice.get(result.practiceId) || 0) + 1);
+    }
+    const now = new Date();
+    return plan.map(result => byPractice.get(result.practiceId) > 1
+      ? {...result, state:'review', reason:'Lo stesso fascicolo compare in più righe del report'}
+      : planReconciliation(result, inputs.get(result.key), records.get(result.practiceId), leadDocs, profiles, allowedStates, now));
+
   }
+  const publicResult = ({key,state,reason,actions}) => ({key,state,reason,...(actions ? {actions} : {})});
   if (selected === undefined) {
     const [practiceSnapshot, leadSnapshot] = await Promise.all([practices.get(), leads.get()]);
-    return {results: evaluate(practiceSnapshot, leadSnapshot)};
+    const results = evaluate(practiceSnapshot, leadSnapshot);
+    return {results: reconcile ? results.map(publicResult) : results};
   }
   if (!Array.isArray(selected) || !selected.length || selected.length > 20 || new Set(selected).size !== selected.length
     || selected.some(key => !rows.some(row => row.key === key))) {
@@ -243,7 +264,27 @@ exports.importPracticeReport = onCall(options, async request => {
     const timestamp = admin.firestore.FieldValue.serverTimestamp();
     for (const row of selectedRows) {
       const result = shortlisted.get(row.key);
-      if (!['ready', 'linkable'].includes(result.state)) continue;
+      if (reconcile ? result.state !== 'alignable' : !['ready', 'linkable'].includes(result.state)) continue;
+      if (reconcile) {
+        const practiceRef = practices.doc(result.practiceId);
+        const practicePatch = {...result.practicePatch};
+        const leadPatch = {...result.leadPatch};
+        if (practicePatch.report_alignment) {
+          practicePatch.report_alignment.updatedAt = timestamp;
+        }
+        if (result.link) {
+          const lead = leadsById.get(result.leadId);
+          practicePatch.crm_lead_id = lead.id;
+          Object.assign(leadPatch, {
+            practiceLink: {id: practiceRef.id, name: lead.name || '', email: lead.email || '', phone: lead.phone || ''},
+            practiceReview:false, practiceConfirmedBy:uid, practiceConfirmedAt:timestamp,
+          });
+        }
+        if (Object.keys(practicePatch).length) tx.update(practiceRef, practicePatch);
+        if (Object.keys(leadPatch).length) tx.update(leads.doc(result.leadId), leadPatch);
+        result.state = 'aligned';
+        continue;
+      }
       const practiceRef = practices.doc(result.practiceId);
       const creating = result.state === 'ready';
       const link = result.leadId ? {crm_lead_id: result.leadId} : {};
@@ -266,7 +307,7 @@ exports.importPracticeReport = onCall(options, async request => {
         ? (result.leadId ? 'Fascicolo creato e collegato' : 'Fascicolo creato senza lead corrispondente')
         : 'Lead collegato al fascicolo esistente';
     }
-    return {results: live};
+    return {results: reconcile ? live.map(publicResult) : live};
   });
 });
 

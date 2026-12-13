@@ -21,6 +21,7 @@ function practiceProgress(practice) {
   const started = [...evidence].some(stato_pratica => practiceStarted({stato_pratica}));
   const importedAt = ms(practice.report_origin?.importedAt);
   const updatedAt = ms(practice.stato_pratica_aggiornato_il);
+  const alignmentAt = ms(practice.report_alignment?.updatedAt);
   const closeToImport = time => importedAt && time && Math.abs(time - importedAt) < 15 * 60 * 1000;
   const datedStates = events.flatMap(event => {
     const state = String(event?.stato || event?.meta?.stato || '').trim().toLowerCase();
@@ -29,7 +30,8 @@ function practiceProgress(practice) {
     return [[state, date]];
   });
   const updatedIsImport = Boolean(closeToImport(updatedAt));
-  if (!practice.report_origin || (importedAt && updatedAt > importedAt && !updatedIsImport)) {
+  const isReportState = alignmentAt && alignmentAt > updatedAt && practice.report_alignment.state === current;
+  if (!isReportState && (!practice.report_origin || (importedAt && updatedAt > importedAt && !updatedIsImport))) {
     datedStates.push([current, updatedAt]);
   }
   const firstReached = Object.fromEntries(Object.entries(stages).flatMap(([key, states]) => {

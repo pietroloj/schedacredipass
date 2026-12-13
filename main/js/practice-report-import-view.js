@@ -7,12 +7,20 @@
     const table = document.getElementById('practice-report-rows');
     const preview = document.getElementById('practice-report-preview');
     const commit = document.getElementById('practice-report-commit');
+    const audit = document.getElementById('practice-report-audit');
     let rows = [];
+    let mode = '';
+    let lastResults = [];
+    const applied = new Map();
     let approved = new Set();
 
     document.getElementById('practice-report-open').onclick = () => dialog.showModal();
     file.onchange = () => {
       rows = [];
+      lastResults = [];
+      mode = '';
+      applied.clear();
+      audit.hidden = true;
       approved.clear();
       commit.disabled = true;
       table.replaceChildren();
@@ -20,16 +28,22 @@
     };
 
     function render(results) {
-      approved = new Set(results.filter(item => ['ready', 'linkable'].includes(item.state)).map(item => item.key));
-      const labels = {ready: 'Inseribile', review: 'Da verificare', present: 'Già presente', inserted: 'Inserita', linkable: 'Da collegare', linked: 'Collegata'};
-      const counts = Object.keys(labels).map(key => `${labels[key]} ${results.filter(item => item.state === key).length}`);
+      lastResults = results;
+      if (mode === 'reconcile') {
+        audit.hidden = false;
+        for (const item of results.filter(item => item.state === 'aligned')) applied.set(item.key, item.actions || []);
+      }
+      approved = new Set(results.filter(item => ['ready', 'linkable', 'alignable'].includes(item.state)).map(item => item.key));
+      const labels = {ready: 'Inseribile', review: 'Da verificare', present: 'Già presente', inserted: 'Inserita', linkable: 'Da collegare', linked: 'Collegata', alignable:'Aggiornabile', aligned:'Aggiornata'};
+      const keys = mode === 'reconcile' ? ['alignable','aligned','review','present'] : ['ready','review','present','inserted','linkable','linked'];
+      const counts = keys.map(key => `${labels[key]} ${results.filter(item => item.state === key).length}`);
       result.textContent = counts.join(' · ');
       const tbody = document.createDocumentFragment();
       for (const item of results) {
         const row = rows.find(source => source.key === item.key);
         const tr = document.createElement('tr');
         for (const text of [row.people.map(person => person.name).join(' / '), row.ownerName,
-          row.rawState, labels[item.state], item.reason]) {
+          row.rawState, labels[item.state], [...(item.actions || []),item.reason].filter(Boolean).join(' · ')]) {
           const td = document.createElement('td');
           td.textContent = text;
           tr.append(td);
@@ -60,12 +74,42 @@
     preview.onclick = () => run(async () => {
       const input = file.files[0];
       if (!input || input.size > 512000) throw Error('Seleziona il file del report, fino a 500 KB.');
-      rows = JSON.parse(await input.text()).rows;
-      const response = await call({rows});
+      const parsed = JSON.parse(await input.text());
+      rows = parsed.rows;
+      mode = parsed.mode === 'reconcile' ? 'reconcile' : '';
+      const response = await call({rows, mode});
       render(response.data.results);
     });
+    audit.onclick = () => {
+      const byKey = new Map(rows.map(row => [row.key,row]));
+      const markdown = value => String(value || '').replaceAll('|','/').replace(/\r?\n/g,' ');
+      const line = columns => '| ' + columns.map(markdown).join(' | ') + ' |';
+      const counts = new Map();
+      for (const actions of applied.values()) {
+        for (const action of actions) counts.set(action,(counts.get(action) || 0) + 1);
+      }
+      const totals = [...counts].map(([name,count]) => name + ' ' + count).join(' · ');
+      const lines = [
+        '# Riconciliazione del report Santa Maria Capua Vetere',
+        '', 'Fascicoli aggiornati in questa sessione ' + applied.size + (totals ? ' · ' + totals : ''),
+        '', '| Riga | Richiedenti | Referente nel report | Esito | Aggiornamenti applicati | Riscontro |',
+        '| --- | --- | --- | --- | --- | --- |',
+      ];
+      for (const item of lastResults) {
+        const row = byKey.get(item.key);
+        const outcome = {alignable:'Aggiornabile',aligned:'Aggiornata',review:'Da verificare',present:'Verificata'}[item.state];
+        lines.push(line([item.key.split('-r').at(-1), row.people.map(person => person.name).join(' / '),
+          row.ownerName, outcome, (applied.get(item.key) || []).join(' · '), item.reason]));
+      }
+      const url = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], {type:'text/markdown;charset=utf-8'}));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Santa Maria Capua Vetere - esito riconciliazione.md';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
     commit.onclick = () => run(async () => {
-      const response = await call({rows, selected: [...approved].slice(0, 20)});
+      const response = await call({rows, mode, selected: [...approved].slice(0, 20)});
       render(response.data.results);
       await reload();
     });
