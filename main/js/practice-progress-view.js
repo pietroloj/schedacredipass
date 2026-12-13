@@ -8,7 +8,8 @@
   const date = value => /^\d{4}-\d{2}-\d{2}/.test(value || '') ? value.slice(0,10).split('-').reverse().join('/') : '';
   const keyOf = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-  const stateLabel = state => states[state] || String(state || 'Stato da verificare').replaceAll('_',' ');
+  const stateLabel = state => (Object.hasOwn(states, state) && states[state])
+    || String(state || 'Stato da verificare').replaceAll('_',' ');
   const get = id => document.getElementById(id);
   function node(tag, value, className) {
     const element = document.createElement(tag);
@@ -28,7 +29,7 @@
     const list = get('progress-record-list');
     const detail = get('progress-record-detail');
     get('progress-record-title').textContent = segment.label;
-    get('progress-record-scope').textContent = `${source} · ${number.format(segment.rows.length)} voci`;
+    get('progress-record-scope').textContent = `${source} · ${number.format(segment.rows.length)} ${segment.rows.length === 1 ? 'voce' : 'voci'}`;
     const buttons = [];
     function open(record, selected) {
       buttons.forEach(button => button.setAttribute('aria-pressed', String(button === selected)));
@@ -381,7 +382,10 @@
 
   function show(data, api) {
     const records = data.practiceProgressRecords || [];
-    states = {...data.practiceStatusOptions, da_verificare:'Stato da verificare'};
+    states = {
+      ...Object.fromEntries(Object.entries(window.CredipassStates || {}).map(([key,state]) => [key,state.label])),
+      ...data.practiceStatusOptions, da_verificare:'Stato da verificare',
+    };
     const details = new Map(records.map(record => [record.id, record]));
     const allLeads = (data.leadAcquisition?.items || []).filter(lead => lead.matchStatus !== 'diretta')
       .map(lead => ({...lead, category:lead.sourceCategory || 'other'}));
@@ -419,8 +423,9 @@
         && (!value('link') || (value('link') === 'linked' && row.verifiedLead)
           || (value('link') === 'direct' && row.category === 'direct')
           || (value('link') === 'unlinked' && row.category !== 'direct' && !row.verifiedLead));
-      const portfolio = records.filter(row => basic(row) && filterPractice(row)
-        && textMatches(row.name,row.bankReference,row.linkedLeadId) && inPeriod(dateOf(row,dateField)));
+      const matching = records.filter(row => basic(row) && filterPractice(row)
+        && textMatches(row.name,row.bankReference,row.linkedLeadId));
+      const portfolio = matching.filter(row => inPeriod(dateOf(row,dateField)));
       const constrainLeadPractice = ['referrer','state','bank','purpose'].some(id => value(id));
       const leads = allLeads.filter(row => {
         const practice = row.confirmedLink ? details.get(row.practiceId) : null;
@@ -431,11 +436,13 @@
         const practice = row.confirmedLink ? details.get(row.practiceId) : null;
         return practice ? {...practice,date:row.date,confirmedLink:true,progress:row.progress,leadName:row.name,leadSource:row.source} : row;
       });
-      const consults = portfolio.filter(row => row.consultation && inPeriod(row.consultationDate));
+      const arrivals = matching.filter(row => dateOf(row,'arrival') && inPeriod(dateOf(row,'arrival')));
+      const consults = matching.filter(row => row.consultation && inPeriod(row.consultationDate));
       const conversions = new Map(leads.filter(row => row.confirmedLink && row.progress?.started)
         .map(row => [row.practiceId || row.id,row]));
       const kpis = [
-        ['Lead ricevuti', leads], ['Fascicoli nel filtro', portfolio], ['Consulenze registrate', consults],
+        ['Lead ricevuti', leads], ['Fascicoli arrivati con data', arrivals],
+        ['Consulenze registrate', consults], ['Fascicoli nel filtro', portfolio],
         ['Da lead a pratica', [...conversions.values()]],
         ['In istruttoria', portfolio.filter(row => ['istruttoria','valutazione_reddituale'].includes(row.current))],
         ['In attesa o raccolta documenti', portfolio.filter(row => ['attesa_documenti','raccolta_documentale','integrazione_documenti'].includes(row.current))],
@@ -450,7 +457,7 @@
         .filter(id => value(id)).map(id => get('progress-' + id).selectedOptions[0].textContent);
       const period = start || end ? [start && 'Dal ' + date(start),end && 'al ' + date(end)].filter(Boolean).join(' ') : 'Tutte le date';
       const scope = [period,...activeLabels,value('search')].filter(Boolean).join(' · ');
-      get('progress-status').textContent = period + (start || end ? ' · I lead seguono la data di arrivo' : '');
+      get('progress-status').textContent = period + (start || end ? ' · I contatori di arrivi e consulenze usano le rispettive date' : '');
       get('progress-content').hidden = false;
       get('progress-kpis').replaceChildren(...kpis.map(([label,rows]) => {
         const button = node('button');
@@ -467,9 +474,9 @@
         if (row.progress?.consultation) return 'Consulenze registrate';
         return 'Fascicoli collegati';
       });
-      else if (chosen === 'monthly') {
-        const month = row => dateOf(row,dateField)?.slice(0,7) || '';
-        segments = partition(portfolio, month).sort((a,b) => b.label.localeCompare(a.label)).map(segment => ({
+      else if (chosen === 'monthly' || chosen === 'monthly-leads') {
+        const month = row => (chosen === 'monthly-leads' ? row.date : dateOf(row,dateField))?.slice(0,7) || '';
+        segments = partition(chosen === 'monthly-leads' ? leads : portfolio, month).sort((a,b) => b.label.localeCompare(a.label)).map(segment => ({
           ...segment,label:segment.label ? monthFormat.format(new Date(segment.label + '-01T12:00:00Z')) : 'Data da verificare',
         }));
       } else {
@@ -478,7 +485,7 @@
         segments = partition(portfolio,read[chosen]);
       }
       get('progress-chart-heading').textContent = title;
-      if (format === 'donut') donut(get('progress-chart'),segments,scope,chosen === 'funnel' ? 'lead' : 'fascicoli',api);
+      if (format === 'donut') donut(get('progress-chart'),segments,scope,['funnel','monthly-leads'].includes(chosen) ? 'lead' : 'fascicoli',api);
       else tableOrBars(get('progress-chart'),segments,scope,api,format === 'bars');
       const audit = [
         ['Stato da verificare', portfolio.filter(row => row.current === 'da_verificare')],
@@ -486,8 +493,7 @@
         ['Data consulenza mancante', portfolio.filter(row => !row.consultationDate)],
         ['Lead da associare o verificare', portfolio.filter(row => row.category !== 'direct' && !row.verifiedLead)],
       ];
-      if (start || end) audit.push(['Fuori filtro perché senza data',records.filter(row => basic(row) && filterPractice(row)
-        && textMatches(row.name,row.bankReference,row.linkedLeadId) && !dateOf(row,dateField))]);
+      if (start || end) audit.push(['Fuori filtro perché senza data',matching.filter(row => !dateOf(row,dateField))]);
       const auditList = node('ul',undefined,'progress-coverage-list');
       for (const [label,rows] of audit) {
         const item = node('li');
