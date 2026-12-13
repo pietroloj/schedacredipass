@@ -3599,4 +3599,5 @@ exports.importaLeadCredipass2026 = require("./crm-lead-import").importaLeadCredi
 const leadAssociation = require('./lead-association');
 exports.findConsultationLead = leadAssociation.findConsultationLead;
 exports.linkConsultationLead = leadAssociation.linkConsultationLead;
+exports.createLeadFromConsultation = leadAssociation.createLeadFromConsultation;
 exports.importPracticeReport = require("./practice-report-import").importPracticeReport;

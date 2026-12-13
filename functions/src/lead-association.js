@@ -63,3 +63,91 @@ exports.linkConsultationLead = onCall(options, async request => {
   });
   return {ok: true};
 });
+
+
+exports.createLeadFromConsultation = onCall(options, async request => {
+  const profile = await staff(request, 'modifica_scheda_consulenza');
+  if (profile.ruolo !== 'admin') {
+    throw new HttpsError('permission-denied', 'Operazione riservata all’amministratore.');
+  }
+  const uid = request.auth.uid;
+  const id = request.data?.practiceId;
+  if (typeof id !== 'string' || !id || id.length > 300 || id.includes('/')) {
+    throw new HttpsError('invalid-argument', 'Fascicolo non valido.');
+  }
+  const practices = db.collection('pratiche_mutuo');
+  const practiceRef = practices.doc(id);
+  const leads = db.collection('crm_leads_2026');
+  const newRef = leads.doc('manual_' + leads.doc().id);
+  const timestamp = admin.firestore.FieldValue.serverTimestamp();
+  const clean = value => String(value ?? '').trim();
+  return db.runTransaction(async tx => {
+    const practice = (await tx.get(practiceRef)).data();
+    if (!practice) throw new HttpsError('not-found', 'Fascicolo non trovato.');
+    const assigned = owner(practice);
+    if (!assigned) throw new HttpsError('failed-precondition', 'Assegna prima il fascicolo.');
+    const person = (await tx.get(db.collection('consulenti').doc(assigned))).data();
+    if (!person || person.attivo === false || !['consulente', 'responsabile'].includes(person.ruolo)) {
+      throw new HttpsError('failed-precondition', 'Il referente del fascicolo non è attivo come consulente o responsabile.');
+    }
+    const name = clean(practice.cliente_nome_completo)
+      || [clean(practice.cliente_nome), clean(practice.cliente_cognome)].filter(Boolean).join(' ');
+    const email = clean(practice.cliente_email);
+    const phone = clean(practice.cliente_cell);
+    if (name.split(/\s+/).length < 2 || !identityMatches({name,email,phone}, practice).some(field => field !== 'nome e cognome')) {
+      throw new HttpsError('failed-precondition', 'Verifica nominativo e almeno un recapito del primo richiedente.');
+    }
+    const snapshot = await tx.get(leads);
+    const possible = snapshot.docs.filter(doc => doc.id === practice.crm_lead_id
+      || doc.data().practiceLink?.id === id || identityMatches(doc.data(), practice).length);
+    if (possible.length) {
+      const [existing] = possible;
+      const lead = existing.data();
+      if (possible.length === 1 && practice.crm_lead_id === existing.id && confirmedPracticeId(lead) === id) {
+        return {created: false, alreadyLinked: true, leadId: existing.id};
+      }
+      const fields = identityMatches(lead, {
+        cliente_nome_completo: name, cliente_email: email, cliente_cell: phone,
+      });
+      if (possible.length === 1 && lead.owner_uid === assigned
+        && fields.includes('nome e cognome') && fields.length >= 2
+        && (!practice.crm_lead_id || practice.crm_lead_id === existing.id)
+        && (!lead.practiceLink?.id || lead.practiceLink.id === id)) {
+        const linkedPractices = await tx.get(practices.where('crm_lead_id', '==', existing.id));
+        if (linkedPractices.docs.every(doc => doc.id === id)) {
+          tx.update(practiceRef, {crm_lead_id: existing.id});
+          tx.update(existing.ref, {
+            practiceLink: {id, name: lead.name || '', email: lead.email || '', phone: lead.phone || ''},
+            practiceReview: false, practiceConfirmedBy: uid, practiceConfirmedAt: timestamp,
+          });
+          return {created: false, alreadyLinked: false, leadId: existing.id};
+        }
+      }
+      throw new HttpsError('failed-precondition', 'Esiste già un lead o un collegamento candidato. Verificalo prima di continuare.');
+    }
+    if (practice.crm_lead_id) throw new HttpsError('failed-precondition', 'Il fascicolo contiene un collegamento precedente da verificare.');
+    const now = new Date();
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('it-IT', {
+      timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    }).formatToParts(now).filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
+    const assignedName = [person.nome, person.cognome].map(clean).filter(Boolean).join(' ');
+    const amountValue = typeof practice.importo_richiesto === 'number' ? practice.importo_richiesto
+      : clean(practice.importo_richiesto).replace(/[.\s]/g, '').replace(',', '.');
+    const amount = amountValue && Number.isFinite(Number(amountValue)) ? Number(amountValue) : null;
+    tx.create(newRef, {
+      id: newRef.id, name, email, phone, owner_uid: assigned, received_uid: assigned,
+      owner: assignedName, receivedBy: assignedName,
+      source: 'Scheda di consulenza', city: '', appointment: clean(practice.luogo_incontro),
+      product: clean(practice.finalita), amount, rawState: '',
+      preference: '', subchannel: '', agency: clean(practice.segnalatore_riferimento),
+      created: `${parts.day}/${parts.month}/${parts.year}`,
+      createdKey: `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`,
+      createdAt: timestamp, practiceLink: {id, name, email, phone}, practiceReview: false,
+      practiceConfirmedBy: uid, practiceConfirmedAt: timestamp,
+      events: [],
+    });
+    tx.update(practiceRef, {crm_lead_id: newRef.id});
+    return {created: true, leadId: newRef.id};
+  });
+});
