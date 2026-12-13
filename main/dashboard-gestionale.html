@@ -1186,47 +1186,28 @@ document.getElementById('leadHistory').onclick=async()=>{const button=document.g
 
 window.CredipassPracticeReport.mount(fn.httpsCallable('importPracticeReport', {timeout: 120000}), () => loadDashboard({quiet:true}));
 
-async function loadDashboard() {
-
+let dashboardRequest = 0;
+async function loadDashboard({quiet = false} = {}) {
+  const requestId = ++dashboardRequest;
+  const progressStatus = document.getElementById('progress-status');
+  if (!progressPanel.hidden) progressStatus.textContent = 'Aggiornamento…';
   try {
-
-    const callable =
-      fn.httpsCallable(
-        "dashboardGestionaleDati"
-      );
-
-    const result =
-      await callable(dashboardPeriod || {});
-
+    const result = await fn.httpsCallable('dashboardGestionaleDati')(dashboardPeriod || {});
     if (requestId !== dashboardRequest) return;
-
-    dashboardData =
-      result.data
-      ||
-      {};
-
+    dashboardData = result.data || {};
+    const period = dashboardData.period;
+    document.getElementById('periodLabel').textContent = period
+      ? `Consulenze e lead dal ${period.start} al ${period.end} · Stato attuale delle pratiche · ${period.excludedUndated} pratiche senza data escluse`
+      : 'Tutte le date · Stato attuale delle pratiche';
     renderDashboard();
-    const period=dashboardData.period;
-    document.getElementById('periodLabel').textContent=period ? `Consulenze e lead dal ${period.start} al ${period.end} · Stato attuale delle pratiche · ${period.excludedUndated} pratiche senza data escluse` : 'Tutte le date · Stato attuale delle pratiche';
     renderPracticeProgress();
-
+  } catch (error) {
+    if (requestId !== dashboardRequest) return;
+    progressStatus.textContent = 'Aggiornamento non riuscito. Riprova.';
+    console.error(error);
+    if (!quiet) alert(error.message || 'Errore caricamento dashboard.');
   }
-  catch(error) {
-
-    console.error(
-      error
-    );
-
-    alert(
-      error.message
-      ||
-      "Errore caricamento dashboard."
-    );
-
-  }
-
 }
-
 
 const periodForm=document.getElementById('periodForm');
 function setPeriodInputs(period){periodForm.elements.start.value=period.periodStart;periodForm.elements.end.value=period.periodEnd;document.getElementById('periodError').textContent='';}
