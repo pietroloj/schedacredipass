@@ -3,7 +3,7 @@
 const admin = require('firebase-admin');
 const {onCall, HttpsError} = require('firebase-functions/v2/https');
 const {staff} = require('./operational-security');
-const {nameKey, names, norm, owner, identityMatches} = require('./lead-reconciliation');
+const {nameKey, names, norm, owner, identityMatches, confirmedPracticeId} = require('./lead-reconciliation');
 
 const options = {region: 'us-central1', timeoutSeconds: 120};
 const allowedStates = new Set([
@@ -63,9 +63,10 @@ function classify(row, indexed, permittedOwners, profiles, reportNames) {
     || people.length === details.names.length && people.every(person => person.name && details.names.includes(person.name))
     || people.length === 1 && people[0].cf && details.cf.includes(people[0].cf) && details.names.length === 1);
   if (related.length) {
-    return {state: related.length === 1 && certain.length === 1 ? 'present' : 'review',
-      reason: related.length === 1 && certain.length === 1 ? 'Fascicolo già presente' : 'Possibile corrispondenza nel gestionale',
-      candidates: related.filter(({practice}) => permittedOwners.has(owner(practice))).map(({practice}) => practice.id)};
+    const exact = certain.length === 1 && permittedOwners.has(owner(certain[0].practice));
+    return {state: exact ? 'present' : 'review',
+      reason: exact ? 'Fascicolo già presente' : 'Possibile corrispondenza nel gestionale',
+      candidates: (exact ? certain : related).filter(({practice}) => permittedOwners.has(owner(practice))).map(({practice}) => practice.id)};
   }
   if (row.reviewReason) return {state: 'review', reason: row.reviewReason};
   if (people.some(person => !person.name)) {
@@ -78,8 +79,9 @@ function classify(row, indexed, permittedOwners, profiles, reportNames) {
   if (!allowedStates.has(row.state)) return {state: 'review', reason: 'Stato della pratica da verificare'};
   const assigned = profiles.filter(profile => profile.active && permittedOwners.has(profile.uid)
     && profile.labels.includes(norm(row.ownerName)));
-  if (assigned.length !== 1) return {state: 'review', reason: 'Referente da associare a un profilo autorizzato'};
-  return {state: 'ready', reason: 'Inseribile', ownerUid: assigned[0].uid};
+  if (!assigned.length) return {state: 'review', reason: 'Referente da associare a un profilo autorizzato'};
+  return {state: 'ready', reason: 'Inseribile', ownerUid: assigned.length === 1 ? assigned[0].uid : '',
+    ownerCandidates: assigned.map(profile => profile.uid)};
 }
 
 function prepareRows(input) {
@@ -148,28 +150,40 @@ function planImport(rows, docs, leads, profiles, permitted) {
     const practice = existing ? byId.get(id) : practiceData(row, result.ownerUid, null);
     result.practiceId = id;
     const linked = leads.filter(lead => lead.practiceLink?.id === id || lead.id === practice.crm_lead_id);
-    if (linked.length) {
-      if (linked.length === 1 && linked[0].practiceLink?.id === id && practice.crm_lead_id === linked[0].id) {
-        Object.assign(result, {state: 'present', reason: 'Fascicolo e lead già collegati'});
-      } else {
-        review(result, 'Collegamento precedente da verificare');
-      }
+    if (linked.length === 1 && confirmedPracticeId(linked[0]) === id && practice.crm_lead_id === linked[0].id) {
+      Object.assign(result, {state: 'present', reason: 'Fascicolo e lead già collegati'});
       continue;
     }
     const candidates = leads.map(lead => ({lead, fields: identityMatches(lead, practice)}))
       .filter(candidate => candidate.fields.length);
-    if (!candidates.length) {
-      if (!existing && row.people.some(person => !person.cf)) {
+    if (!candidates.length && !linked.length) {
+      if (!existing && !result.ownerUid) {
+        review(result, 'Più profili con lo stesso nome. Verificare il referente');
+      } else if (!existing && row.people.some(person => !person.cf)) {
         review(result, 'Verificare il codice fiscale dei richiedenti o individuare un lead corrispondente');
       }
       continue;
     }
-    const [{lead, fields}] = candidates;
-    if (candidates.length !== 1 || !fields.includes('nome e cognome') || fields.length < 2
-      || lead.practiceLink?.id || docs.some(doc => doc.crm_lead_id === lead.id)
-      || docs.some(doc => doc.id !== id && identityMatches(lead, doc).length)) {
+    const [match] = candidates;
+    const lead = match?.lead;
+    if (linked.length > 1 || (linked.length && lead?.id !== linked[0].id)
+      || (practice.crm_lead_id && practice.crm_lead_id !== lead?.id)) {
+      review(result, 'Collegamento precedente da verificare');
+      continue;
+    }
+    const exact = match?.fields.includes('nome e cognome') && match.fields.length >= 2;
+    if (candidates.length !== 1 || !exact
+      || (lead.practiceLink?.id && lead.practiceLink.id !== id)
+      || docs.some(doc => doc.id !== id && (doc.crm_lead_id === lead.id || identityMatches(lead, doc).length))) {
       review(result, 'Corrispondenza con il lead da verificare');
       continue;
+    }
+    if (!existing && !result.ownerUid) {
+      if (!result.ownerCandidates.includes(lead.owner_uid)) {
+        review(result, 'Più profili con lo stesso nome. Verificare il referente');
+        continue;
+      }
+      result.ownerUid = lead.owner_uid;
     }
     result.leadId = lead.id;
     result.reason = existing ? 'Collega il lead al fascicolo esistente' : 'Crea e collega al lead';
