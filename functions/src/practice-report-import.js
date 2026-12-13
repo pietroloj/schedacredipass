@@ -68,8 +68,8 @@ function classify(row, indexed, permittedOwners, profiles, reportNames) {
       candidates: related.filter(({practice}) => permittedOwners.has(owner(practice))).map(({practice}) => practice.id)};
   }
   if (row.reviewReason) return {state: 'review', reason: row.reviewReason};
-  if (people.some(person => !person.name || !person.cf)) {
-    return {state: 'review', reason: 'Verificare nominativo completo e codice fiscale di ogni richiedente'};
+  if (people.some(person => !person.name)) {
+    return {state: 'review', reason: 'Verificare il nominativo completo di ogni richiedente'};
   }
   if (people.some(person => [person.name, person.cf, person.email, person.phone]
     .some((value, index) => value && reportNames.get(index + ':' + value) > 1))) {
@@ -158,7 +158,12 @@ function planImport(rows, docs, leads, profiles, permitted) {
     }
     const candidates = leads.map(lead => ({lead, fields: identityMatches(lead, practice)}))
       .filter(candidate => candidate.fields.length);
-    if (!candidates.length) continue;
+    if (!candidates.length) {
+      if (!existing && row.people.some(person => !person.cf)) {
+        review(result, 'Verificare il codice fiscale dei richiedenti o individuare un lead corrispondente');
+      }
+      continue;
+    }
     const [{lead, fields}] = candidates;
     if (candidates.length !== 1 || !fields.includes('nome e cognome') || fields.length < 2
       || lead.practiceLink?.id || docs.some(doc => doc.crm_lead_id === lead.id)
