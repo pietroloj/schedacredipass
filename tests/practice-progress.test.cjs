@@ -95,3 +95,24 @@ test('practice timeline enforces permissions and does not duplicate a retried no
   assert.equal((await api.readPracticeTimeline(request)).canWrite,true);
   assert(permissions.includes('modifica_timeline') && permissions.includes('vede_timeline'));
 });
+
+test('uses the saved current state even without a recorded historical step', () => {
+  const {currentPracticeState} = require('../functions/src/practice-progress');
+  for (const practice of [{stato_pratica:'Stipulata'}, {stato:'STIPULATO'},
+    {stato_pratica:'non registrata',workflowStatus:'Rogito stipulato'}, {stato_pratica_label:'Stipulata'}]) {
+    const progress = practiceProgress(practice);
+    assert.equal(progress.current,'stipulato');
+    assert.equal(progress.stateDate,'');
+    assert.deepEqual(progress.firstReached,{});
+  }
+  assert.equal(currentPracticeState({stato_pratica:'pre_stipula',stato:'stipulato'}),'pre_stipula');
+  assert.equal(currentPracticeState({stato_pratica:'non registrata'}),'da_verificare');
+  assert.equal(currentPracticeState({stato_pratica:'NOFIN'}),'non_finanziabile');
+});
+
+test('excludes report alignment dates and uses the Rome day for recorded changes', () => {
+  const update = '2026-03-31T23:15:00Z';
+  assert.equal(practiceProgress({stato_pratica:'stipulato',stato_pratica_aggiornato_il:update}).stateDate,'2026-04-01');
+  assert.equal(practiceProgress({stato_pratica:'stipulato',stato_pratica_aggiornato_il:update,
+    report_alignment:{state:'stipulato',updatedAt:'2026-04-01T10:00:00Z'}}).stateDate,'');
+});

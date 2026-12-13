@@ -3,6 +3,7 @@
 const {norm, practiceStarted} = require('./lead-reconciliation');
 const {day} = require('./dashboard-period');
 const {ms} = require('./dashboard-metrics');
+const romeDay = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Rome'});
 const romeCalendar = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Rome', year:'numeric', month:'2-digit'});
 
 const stages = {
@@ -12,11 +13,35 @@ const stages = {
   stipulated: ['stipulato', 'stipulata'],
 };
 
+const stateAliases = {
+  stipulata:'stipulato', rogito_stipulato:'stipulato', atto_stipulato:'stipulato',
+  in_istruttoria:'istruttoria', in_istruttoria_banca:'valutazione_reddituale',
+  in_attesa_documenti:'attesa_documenti', attesa_documentazione:'attesa_documenti',
+  in_raccolta_documenti:'raccolta_documentale', in_raccolta_documentale:'raccolta_documentale',
+  caricata_in_banca:'caricato_banca', caricato_in_banca:'caricato_banca',
+  delibera_approvata:'deliberata', deliberato:'deliberata', delibera_ok:'deliberata',
+  pre_rogito:'pre_stipula', nonfin:'non_finanziabile', nofin:'non_finanziabile',
+  rinunciato:'rinunciata', sospeso:'sospesa',
+};
+
+function normalizeState(value) {
+  const key = norm(typeof value === 'string' ? value : '').replace(/ /g, '_');
+  return stateAliases[key] || key;
+}
+
+function currentPracticeState(practice) {
+  for (const value of [practice.stato_pratica, practice.stato, practice.workflowStatus, practice.stato_pratica_label]) {
+    const state = normalizeState(value);
+    if (state && !['da_verificare', 'non_registrato', 'non_registrata', 'non_definito', 'sconosciuto'].includes(state)) return state;
+  }
+  return 'da_verificare';
+}
+
 function practiceProgress(practice) {
-  const current = String(practice.stato_pratica || '').trim().toLowerCase();
+  const current = currentPracticeState(practice);
   const events = Array.isArray(practice.attivita_interne) ? practice.attivita_interne : [];
   const evidence = new Set([current, ...events.map(event =>
-    String(event?.stato || event?.meta?.stato || '').trim().toLowerCase()
+    normalizeState(event?.stato || event?.meta?.stato)
   )]);
   const started = [...evidence].some(stato_pratica => practiceStarted({stato_pratica}));
   const importedAt = ms(practice.report_origin?.importedAt);
@@ -24,13 +49,13 @@ function practiceProgress(practice) {
   const alignmentAt = ms(practice.report_alignment?.updatedAt);
   const closeToImport = time => importedAt && time && Math.abs(time - importedAt) < 15 * 60 * 1000;
   const datedStates = events.flatMap(event => {
-    const state = String(event?.stato || event?.meta?.stato || '').trim().toLowerCase();
+    const state = normalizeState(event?.stato || event?.meta?.stato);
     const date = ms(event?.creato_il || event?.data_ms || event?.data);
     if (event?.tipo === 'stato_automatico' && closeToImport(date)) return [];
     return [[state, date]];
   });
   const updatedIsImport = Boolean(closeToImport(updatedAt));
-  const isReportState = alignmentAt && alignmentAt > updatedAt && practice.report_alignment.state === current;
+  const isReportState = alignmentAt && alignmentAt > updatedAt && normalizeState(practice.report_alignment.state) === current;
   if (!isReportState && (!practice.report_origin || (importedAt && updatedAt > importedAt && !updatedIsImport))) {
     datedStates.push([current, updatedAt]);
   }
@@ -43,6 +68,8 @@ function practiceProgress(practice) {
       || practice.scheda_consulenza_pdf_path || practice.scheda_consulenza_pdf_url),
     started,
     updatedIsImport,
+    stateDate: !isReportState && !updatedIsImport && updatedAt && (!practice.report_origin || importedAt)
+      && current !== 'da_verificare' ? romeDay.format(new Date(updatedAt)) : '',
     firstReached,
     current: current || 'da_verificare',
     reached: Object.keys(stages).filter(stage => stages[stage].some(state => evidence.has(state))),
@@ -98,7 +125,7 @@ function practiceAttribution(practice, linkedSources) {
     || (legacy.categoria === 'altro' && legacy.altroDettaglio)
     || 'Provenienza da verificare';
   const category = sourceCategory(source);
-  return {source, category:category === 'direct' ? 'unknown' : category, referrer:''};
+  return {source, category:category === 'direct' ? 'unknown' : category, referrer:category === 'referrer' ? (who || source) : ''};
 }
 
 function practiceSource(practice, linkedSources) {
@@ -152,4 +179,4 @@ function progressBySource(leadItems, portfolio, linkedSources) {
   }));
 }
 
-module.exports = {practiceProgress, practiceAttribution, sourceCategory, progressBySource};
+module.exports = {currentPracticeState, normalizeState, practiceProgress, practiceAttribution, sourceCategory, progressBySource};

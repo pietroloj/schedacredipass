@@ -203,38 +203,56 @@ td strong{color:var(--navy)}
       <h2 id="progress-heading">Andamento per provenienza</h2>
       <button type="button" class="btn light" id="progress-close">Chiudi andamento</button>
     </div>
-    <p id="progress-period"></p>
-    <div class="progress-select progress-toolbar">
-      <label for="progress-attribution">Tipo di provenienza</label>
-      <select id="progress-attribution">
+    <div class="progress-filters">
+      <label>Tipo di provenienza<select id="progress-attribution">
         <option value="">Tutti i tipi</option><option value="direct">Dirette</option><option value="agency">Agenzie immobiliari</option>
         <option value="referrer">Segnalatori</option><option value="other">Altri canali</option><option value="unknown">Da verificare</option>
-      </select>
-      <label for="progress-source">Provenienza</label>
-      <select id="progress-source" disabled></select>
-      <label for="progress-consultant">Consulente</label>
-      <select id="progress-consultant" disabled></select>
-      <button type="button" class="btn light" id="progress-refresh">Aggiorna dati</button>
+      </select></label>
+      <label>Provenienza<select id="progress-source"></select></label>
+      <label>Consulente<select id="progress-consultant"></select></label>
+      <label>Segnalatore<select id="progress-referrer"></select></label>
+      <label>Stato attuale<select id="progress-state"></select></label>
+      <label>Banca<select id="progress-bank"></select></label>
+      <label>Finalità<select id="progress-purpose"></select></label>
+      <label>Collegamento<select id="progress-link">
+        <option value="">Tutti</option><option value="linked">Lead confermato</option>
+        <option value="unlinked">Da collegare o verificare</option><option value="direct">Pratiche dirette</option>
+      </select></label>
+      <label>Data dei fascicoli<select id="progress-date-field">
+        <option value="arrival">Arrivo fascicolo</option><option value="consultationDate">Consulenza</option>
+        <option value="stateDate">Cambio stato</option><option value="linkedLeadDate">Arrivo lead collegato</option>
+        <option value="reminderDate">Scadenza promemoria</option>
+      </select></label>
+      <label>Dal<input id="progress-start" type="date"></label>
+      <label>Al<input id="progress-end" type="date"></label>
+      <label>Cerca<input id="progress-search" type="search" placeholder="Nominativo o numero pratica"></label>
+    </div>
+    <div class="progress-select progress-toolbar">
       <button type="button" class="btn light" id="progress-all-period">Tutte le date</button>
+      <button type="button" class="btn light" id="progress-reset">Azzera filtri</button>
+      <button type="button" class="btn light" id="progress-refresh">Aggiorna dati</button>
       <span class="empty" id="progress-status" role="status">Caricamento…</span>
     </div>
     <div id="progress-content" hidden>
-      <div id="progress-coverage" class="progress-coverage"></div>
-      <div class="progress-charts">
-        <article class="progress-chart"><h3 id="progress-cohort-title">Dai lead alle pratiche</h3><div id="progress-cohort"></div><p class="empty" id="progress-review"></p></article>
-        <article class="progress-chart"><h3>Stato attuale dei fascicoli</h3><div id="progress-current"></div></article>
-        <article class="progress-chart"><h3>Tappa raggiunta</h3>
-          <div class="progress-select"><label for="progress-milestone">Tappa</label><select id="progress-milestone">
-            <option value="documents">Raccolta documentale</option><option value="bank">Caricate in banca</option><option value="appraisal">Perizia</option><option value="stipulated">Stipulate</option>
-          </select></div>
-          <div id="progress-portfolio"></div></article>
-        <article class="progress-chart"><h3>Andamento mensile</h3>
-          <div class="progress-select"><label for="progress-trend">Indicatore</label><select id="progress-trend">
-            <option value="leads">Lead ricevuti</option><option value="documents">Raccolta documentale</option>
-            <option value="bank">Caricate in banca</option><option value="appraisal">Perizia</option><option value="stipulated">Stipulate</option>
-          </select></div>
-          <div id="progress-months"></div><p class="empty">Le tappe senza data restano nei totali della pratica.</p></article>
+      <div id="progress-kpis" class="progress-kpis"></div>
+      <div class="progress-select progress-toolbar">
+        <label for="progress-group">Indicatore</label>
+        <select id="progress-group">
+          <option value="current">Stato attuale</option><option value="funnel">Dai lead alle pratiche</option>
+          <option value="monthly">Andamento mensile</option><option value="consultant">Per consulente</option>
+          <option value="source">Per provenienza</option><option value="bank">Per banca</option>
+        </select>
+        <label for="progress-format">Vista</label>
+        <select id="progress-format"><option value="donut">Torta</option><option value="bars">Barre</option><option value="table">Tabella</option></select>
+        <label for="progress-export">Esporta</label>
+        <select id="progress-export">
+          <option value="summary">Riepilogo CSV</option><option value="records">Elenco fascicoli CSV</option>
+          <option value="leads">Elenco lead CSV</option><option value="svg">Grafico o tabella SVG</option>
+        </select>
+        <button type="button" class="btn light" id="progress-download">Scarica</button>
       </div>
+      <article class="progress-chart"><h3 id="progress-chart-heading"></h3><div id="progress-chart"></div></article>
+      <div id="progress-coverage" class="progress-coverage"></div>
     </div>
   </section>
   <dialog id="progress-records" class="progress-records" aria-labelledby="progress-record-title">
@@ -412,35 +430,41 @@ const fn =
     .CREDIPASS_FIREBASE
     .functions;
 
+const progressCall = (name, data) => fn.httpsCallable(name)(data).then(result => result.data);
 const progressTimeline = {
-  read: practiceId => fn.httpsCallable('readPracticeTimeline')({practiceId}).then(result => result.data),
-  add: (practiceId, note, requestId) => fn.httpsCallable('addPracticeTimelineNote')({practiceId, note, requestId})
-    .then(result => result.data),
+  read: practiceId => progressCall('readPracticeTimeline', {practiceId}),
+  add: (practiceId, note, requestId) => progressCall('addPracticeTimelineNote', {practiceId, note, requestId}),
+  candidates: practiceId => progressCall('findConsultationLead', {practiceId}),
+  link: (practiceId, leadId) => progressCall('linkConsultationLead', {practiceId, leadId}),
+  update: data => progressCall('updateDashboardPracticeStatus', data),
+  refresh: () => loadPracticeProgress(),
 };
 const progressPanel = document.getElementById('progress-panel');
 const progressButton = document.getElementById('progress-open');
-function renderPracticeProgress() {
-  if (progressPanel.hidden || !dashboardData || !window.CredipassPracticeProgress) return;
-  document.getElementById('progress-period').textContent = document.getElementById('periodLabel').textContent;
-  window.CredipassPracticeProgress.show(dashboardData.practiceProgress, dashboardData.leadAcquisition?.items,
-    dashboardData.practiceProgressRecords, progressTimeline, dashboardData.practiceProgressCoverage);
+let progressRequest = 0;
+async function loadPracticeProgress() {
+  const request = ++progressRequest;
+  const status = document.getElementById('progress-status');
+  status.textContent = 'Aggiornamento…';
+  try {
+    const data = await progressCall('dashboardGestionaleDati', {});
+    if (request === progressRequest && !progressPanel.hidden) window.CredipassPracticeProgress.show(data, progressTimeline);
+  } catch (error) {
+    if (request === progressRequest) status.textContent = error.message || 'Aggiornamento non riuscito. Riprova.';
+  }
 }
 function togglePracticeProgress(open) {
   progressPanel.hidden = !open;
   progressButton.setAttribute('aria-expanded', String(open));
   if (open) {
-    renderPracticeProgress();
+    loadPracticeProgress();
     progressPanel.scrollIntoView({block:'start'});
     document.getElementById('progress-attribution').focus({preventScroll:true});
   } else progressButton.focus();
 }
 progressButton.onclick = () => togglePracticeProgress(progressPanel.hidden);
 document.getElementById('progress-close').onclick = () => togglePracticeProgress(false);
-document.getElementById('progress-refresh').onclick = () => loadDashboard({quiet:true});
-document.getElementById('progress-all-period').onclick = () => {
-  dashboardPeriod = null;
-  loadDashboard({quiet:true});
-};
+document.getElementById('progress-refresh').onclick = loadPracticeProgress;
 
 let dashboardData =
   null;
@@ -1157,7 +1181,7 @@ function renderDashboard() {
     </div>
 
     <div class="alert green">
-      <strong>${d.stipulated || 0} pratiche stipulate / in fase atto</strong>
+      <strong>${d.stipulated || 0} pratiche stipulate</strong>
       <p>Conteggio derivato dagli stati pratica attualmente salvati.</p>
     </div>
   `;
@@ -1204,7 +1228,6 @@ async function loadDashboard({quiet = false} = {}) {
       ? `Consulenze e lead dal ${period.start} al ${period.end} · Stato attuale delle pratiche · ${period.excludedUndated} pratiche senza data escluse`
       : 'Tutte le date · Stato attuale delle pratiche';
     renderDashboard();
-    renderPracticeProgress();
   } catch (error) {
     if (requestId !== dashboardRequest) return;
     progressStatus.textContent = 'Aggiornamento non riuscito. Riprova.';

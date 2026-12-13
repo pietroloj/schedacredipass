@@ -66,3 +66,23 @@
 .progress-record-search{display:grid;gap:4px;padding:4px 4px 9px;font-size:12px;color:#526b76;background:#f5f8f9;position:sticky;top:0;z-index:1}
 .progress-record-search input{width:100%;min-width:0;padding:7px;border:1px solid #c9dade;border-radius:6px;background:white;color:#172e3b;font:inherit}
 .progress-load-more{width:100%;margin-top:5px;border:1px solid #c9dade;border-radius:6px;padding:8px;background:white;color:#09635e;cursor:pointer}
+
+.progress-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px 12px}
+.progress-filters label,.progress-record-actions label{display:grid;gap:4px;font-size:13px;font-weight:650}
+.progress-filters select,.progress-filters input,.progress-record-actions select,.progress-record-actions input{min-width:0;width:100%;box-sizing:border-box;padding:8px;border:1px solid #c9dade;border-radius:8px;background:#fff;color:inherit;font:inherit;font-weight:400}
+.progress-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px}
+.progress-kpis button,.progress-coverage-list button{border:1px solid #dfe8eb;border-radius:9px;display:grid;gap:5px;text-align:left;background:#f5f8f9;padding:9px 10px;color:inherit;font:inherit;font-size:12px;cursor:pointer;width:100%}
+.progress-kpis button strong{font-size:21px;color:#09635e}
+.progress-coverage-list li{padding:0;border:0}
+.progress-coverage-list button strong{grid-row:1}
+.progress-kpis button:hover,.progress-coverage-list button:hover{background:#e4f2ef}
+.progress-data-table{width:100%;border-collapse:collapse;font-size:13px}
+.progress-data-table th,.progress-data-table td{padding:7px 10px;text-align:left;border-bottom:1px solid #dfe8eb}
+.progress-data-table td button{border:0;background:transparent;color:#09635e;text-align:left;font:inherit;cursor:pointer}
+.progress-data-table meter{display:block;width:min(180px,100%);height:12px}
+.progress-record-actions{display:grid;justify-items:start;gap:9px;margin:12px 0}
+.progress-record-actions form{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+.progress-record-actions label[hidden]{display:none}
+.progress-record-actions .empty:empty,.progress-record-actions div:empty{display:none}
+.progress-link-candidate{display:grid;gap:5px;border-top:1px solid #dfe8eb;padding:8px 0}
+.progress-link-candidate button{justify-self:start}

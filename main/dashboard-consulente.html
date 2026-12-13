@@ -2359,6 +2359,13 @@ const db = firebase.firestore();
     };
 Object.entries(CredipassStates).forEach(([k,v])=>STATO_PRATICA_CONFIG[k]={...(STATO_PRATICA_CONFIG[k]||{color:'#002d72',border:'#002d72',bg:'#eef4fb',badge:'#002d72'}),label:v.label,step:v.step});
 
+    const practiceStateSelect = document.getElementById('statoPraticaSelect');
+    for (const [state, config] of Object.entries(STATO_PRATICA_CONFIG)) {
+        const option = Array.from(practiceStateSelect.options).find(item => item.value === state);
+        if (option) option.textContent = config.label;
+        else practiceStateSelect.add(new Option(config.label, state));
+    }
+
     function getStatoPraticaConfig(stato) {
         return STATO_PRATICA_CONFIG[stato] || STATO_PRATICA_CONFIG.da_istruire;
     }
@@ -4062,7 +4069,7 @@ Cordiali saluti`
                     firebase.firestore.FieldValue.serverTimestamp()
             };
 
-            if (!['da_istruire', 'attesa_documenti', 'istruttoria', 'integrazione_documenti', 'sospesa'].includes(stato)) update.documentReminderAttivo = false;
+            if (!['da_istruire', 'attesa_documenti', 'raccolta_documentale', 'istruttoria', 'integrazione_documenti', 'sospesa'].includes(stato)) update.documentReminderAttivo = false;
 
             /*
              * Se esco da uno stato con reminder interno,

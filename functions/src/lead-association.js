@@ -7,6 +7,8 @@ const {identityMatches, confirmedPracticeId, owner} = require('./lead-reconcilia
 
 const options = {region: 'us-central1'};
 const db = admin.firestore();
+const validId = id => typeof id === 'string' && id.length > 0 && id.length <= 300 && !id.includes('/');
+
 
 function leadOwners(profile, uid) {
   const others = ['responsabile', 'segreteria'].includes(profile.ruolo)
@@ -15,16 +17,26 @@ function leadOwners(profile, uid) {
 }
 
 exports.findConsultationLead = onCall(options, async request => {
-  const profile = await staff(request, 'crea_pratiche');
+  const practiceId = request.data?.practiceId;
+  if (practiceId !== undefined && !validId(practiceId)) {
+    throw new HttpsError('invalid-argument', 'Fascicolo non valido.');
+  }
+  const profile = await staff(request, practiceId ? 'modifica_scheda_consulenza' : 'crea_pratiche');
+  const practice = practiceId ? (await access(request, practiceId, 'modifica_scheda_consulenza')).data() : request.data;
   const uid = request.auth.uid;
   const collection = db.collection('crm_leads_2026');
   const snapshots = profile.ruolo === 'admin' ? [await collection.get()]
     : await Promise.all([...leadOwners(profile, uid)].map(id => collection.where('owner_uid', '==', id).get()));
   const matches = snapshots.flatMap(snapshot => snapshot.docs.flatMap(doc => {
     const lead = doc.data();
-    const fields = identityMatches(lead, request.data || {});
-    return fields.length && !confirmedPracticeId(lead)
-      ? [{id: doc.id, name: lead.name, created: lead.created || '', fields}]
+    const fields = identityMatches(lead, practice || {});
+    const linked = lead.practiceLink?.id;
+    const available = practiceId
+      ? (!linked || linked === practiceId) && (!practice.crm_lead_id || practice.crm_lead_id === doc.id)
+      : !confirmedPracticeId(lead);
+    return fields.length && available
+      ? [{id: doc.id, name: lead.name || '', created: lead.created || '', source: lead.source || '',
+        fields, alreadyLinked: Boolean(practiceId && confirmedPracticeId(lead) === practiceId && practice.crm_lead_id === doc.id)}]
       : [];
   }));
   return {matches: matches.sort((a, b) => b.fields.length - a.fields.length)};
@@ -33,7 +45,7 @@ exports.findConsultationLead = onCall(options, async request => {
 exports.linkConsultationLead = onCall(options, async request => {
   const uid = request.auth?.uid;
   const {leadId, practiceId} = request.data || {};
-  if (![leadId, practiceId].every(id => typeof id === 'string' && id.length > 0 && id.length <= 300 && !id.includes('/'))) {
+  if (![leadId, practiceId].every(validId)) {
     throw new HttpsError('invalid-argument', 'Collegamento non valido.');
   }
   const profile = await staff(request, 'modifica_scheda_consulenza');
@@ -49,7 +61,12 @@ exports.linkConsultationLead = onCall(options, async request => {
     }
     const previous = confirmedPracticeId(lead);
     if (previous === practiceId && data.crm_lead_id === leadId) return;
-    if ((previous && previous !== practiceId) || (data.crm_lead_id && data.crm_lead_id !== leadId)
+    const [claimedPractices, claimedLeads] = await Promise.all([
+      tx.get(db.collection('pratiche_mutuo').where('crm_lead_id', '==', leadId)),
+      tx.get(db.collection('crm_leads_2026').where('practiceLink.id', '==', practiceId)),
+    ]);
+    if (claimedPractices.docs.some(doc => doc.id !== practiceId) || claimedLeads.docs.some(doc => doc.id !== leadId)
+      || (lead.practiceLink?.id && lead.practiceLink.id !== practiceId) || (data.crm_lead_id && data.crm_lead_id !== leadId)
       || !identityMatches(lead, data).length) {
       throw new HttpsError('failed-precondition', 'Il lead o la scheda sono cambiati. Verifica la corrispondenza.');
     }

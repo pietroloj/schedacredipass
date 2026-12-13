@@ -407,21 +407,8 @@ const listaAgenzieImmobiliari =
   );
 
 
-function getState(
-  practice = {}
-) {
-  const candidates = [
-    practice.stato_pratica,
-    practice.stato,
-    practice.workflowStatus,
-  ];
-
-  for (const value of candidates) {
-    const clean = cleanText(value).toLowerCase();
-    if (clean) return clean;
-  }
-
-  return "da_istruire";
+function getState(practice = {}) {
+  return require('./practice-progress').currentPracticeState(practice);
 }
 
 
@@ -1215,27 +1202,8 @@ const dashboardGestionaleDati =
           +
           1;
 
-        if (
-          state.includes(
-            "deliber"
-          )
-        ) {
-          deliberate +=
-            1;
-        }
-
-        if (
-          state.includes(
-            "stipul"
-          )
-          ||
-          state.includes(
-            "atto"
-          )
-        ) {
-          stipulated +=
-            1;
-        }
+        if (['deliberata', 'delibera_reddituale_ok'].includes(state)) deliberate++;
+        if (state === 'stipulato') stipulated++;
 
         const updated =
           latestPracticeActivityMillis(
@@ -1412,27 +1380,8 @@ const dashboardGestionaleDati =
           current.pratiche +=
             1;
 
-          if (
-            state.includes(
-              "deliber"
-            )
-          ) {
-            current.delibere +=
-              1;
-          }
-
-          if (
-            state.includes(
-              "stipul"
-            )
-            ||
-            state.includes(
-              "atto"
-            )
-          ) {
-            current.stipule +=
-              1;
-          }
+          if (['deliberata', 'delibera_reddituale_ok'].includes(state)) current.delibere++;
+          if (state === 'stipulato') current.stipule++;
 
           if (
             source
@@ -1489,17 +1438,8 @@ const dashboardGestionaleDati =
 
           currentConsultant.pratiche += 1;
 
-          if (state.includes("deliber")) {
-            currentConsultant.delibere += 1;
-          }
-
-          if (
-            state.includes("stipul")
-            ||
-            state.includes("atto")
-          ) {
-            currentConsultant.stipule += 1;
-          }
+          if (['deliberata', 'delibera_reddituale_ok'].includes(state)) currentConsultant.delibere++;
+          if (state === 'stipulato') currentConsultant.stipule++;
 
           consultantMap.set(
             practiceConsultantUid,
@@ -1630,6 +1570,9 @@ const dashboardGestionaleDati =
         );
 
 
+      const progressPermissions = require('./config/permissions').mergePermissions(role, profile.permessi);
+      const linkedLeadDates = new Map(leadItems.filter(lead => lead.confirmedLink)
+        .map(lead => [lead.practiceId, periodDay(lead.date)]));
       const progressRecords = practices.map(practice => {
         const attribution = practiceAttribution(practice, linkedSources);
         return {
@@ -1642,8 +1585,15 @@ const dashboardGestionaleDati =
           bank: cleanText(practice.banca_nome || practice.banca, 120),
           bankReference: cleanText(practice.numero_pratica_banca, 120),
           consultationDate: periodDay(practice.data_consulenza),
+          createdDate: periodDay(practice.createdAt || practice.creato_il || practice.data_creazione),
+          reminderDate: practice.stato_reminder_attivo ? periodDay(practice.stato_reminder_data) : '',
+          linkedLeadDate: linkedLeadDates.get(practice.id) || '',
+          linkedLeadId: cleanText(practice.crm_lead_id, 300),
+          amount: cleanText(practice.importo_richiesto, 80),
           updated: periodDay(practice.stato_pratica_aggiornato_il),
           verifiedLead: linkedSources.has(practice.id),
+          canUpdate: role === 'admin' || Boolean(progressPermissions.cambia_stato),
+          canLink: role === 'admin' || (Boolean(progressPermissions.modifica_scheda_consulenza) && reconciliation.owner(practice) === uid),
           ...practiceProgress(practice),
         };
       });
@@ -1653,6 +1603,7 @@ const dashboardGestionaleDati =
         practiceProgress: progressBySource(leadItems, practices, linkedSources),
         practiceProgressRecords: progressRecords,
         practiceProgressCoverage: {excludedUndated: periodExcludedUndated},
+        practiceStatusOptions: require('./practice-status-edit').labels,
         leadAcquisition:{total:leadTotal,funnel:leadFunnel, sources:leadCounts, conversions:leadConversions, agencyPracticeCounts:leadAgencyCounts, items:leadItems.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))},
 
         /*

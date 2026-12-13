@@ -3605,3 +3605,5 @@ exports.readPracticeTimeline = practiceTimeline.readPracticeTimeline;
 exports.addPracticeTimelineNote = practiceTimeline.addPracticeTimelineNote;
 
 exports.importPracticeReport = require("./practice-report-import").importPracticeReport;
+
+exports.updateDashboardPracticeStatus = require('./practice-status-edit').updateDashboardPracticeStatus;

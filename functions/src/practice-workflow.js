@@ -23,7 +23,7 @@ function observedTransition(before, after, updateTime, eventId) {
 
  const prior = Array.isArray(before.attivita_interne) ? before.attivita_interne : [];
  const latest = Array.isArray(after.attivita_interne) ? after.attivita_interne : [];
- const existing = latest.some(entry => entry?.tipo === 'stato_automatico'
+ const existing = latest.some(entry => ['stato_automatico', 'stato_dashboard'].includes(entry?.tipo)
   && entry.stato === after.stato_pratica
   && !prior.some(old => old?.tipo === entry.tipo && old.creato_il === entry.creato_il && old.stato === entry.stato));
  if (existing) return null;
