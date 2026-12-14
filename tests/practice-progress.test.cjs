@@ -55,7 +55,8 @@ test('batch import dates do not become historical milestone dates', () => {
 test('keeps direct practices, named referrals and agencies distinct', () => {
   const {practiceAttribution} = require('../functions/src/practice-progress');
   const linked = new Map([['p1', 'Diretto']]);
-  assert.equal(practiceAttribution({id:'p1'},linked).category,'unknown');
+  assert.equal(practiceAttribution({id:'p1'},linked).category,'direct');
+  assert.equal(practiceAttribution({provenienza:{categoria:'altro',altroDettaglio:'Diretto'}},new Map()).category,'unknown');
   assert.equal(practiceAttribution({id:'p1',tipo_fonte_pratica:'DIRETTA'},linked).category,'direct');
   assert.equal(practiceAttribution({id:'p1',tipo_fonte_pratica:'DIRETTA',
     provenienza:{categoria:'agenzia_immobiliare',agenziaNome:'Altra agenzia'}},linked).category,'direct');

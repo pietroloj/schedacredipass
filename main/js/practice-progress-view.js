@@ -600,9 +600,9 @@
         else if (choice === 'leads') saveCsv('credipass-lead',['Nominativo','Arrivo','Provenienza lead','Consulente','Fascicolo confermato','Stato fascicolo'],
           leads.map(row => [row.leadName || row.name,date(row.date),row.leadSource || row.source,row.consultant,
             row.confirmedLink ? row.id || row.practiceId : '',row.confirmedLink ? stateLabel(row.current || row.progress?.current) : '']));
-        else saveCsv('credipass-fascicoli',['Nominativo','Stato attuale','Provenienza','Consulente','Segnalatore','Apertura fascicolo','Consulenza','Cambio stato','Scadenza','Banca','Numero pratica banca','Finalità','Importo','Lead CRM confermato'],
+        else saveCsv('credipass-fascicoli',['Nominativo','Stato attuale','Provenienza','Consulente','Segnalatore','Apertura fascicolo','Arrivo lead collegato','Consulenza','Cambio stato','Scadenza','Banca','Numero pratica banca','Finalità','Importo','Lead CRM confermato'],
           portfolio.map(row => [row.name,stateLabel(row.current),row.source,row.consultant,row.referrer,date(row.createdDate),
-            date(row.consultationDate),date(dateOf(row,'stateDate')),date(row.reminderDate),row.bank,row.bankReference,row.purpose,row.amount,
+            date(row.linkedLeadDate),date(row.consultationDate),date(dateOf(row,'stateDate')),date(row.reminderDate),row.bank,row.bankReference,row.purpose,row.amount,
             row.verifiedLead ? row.linkedLeadId || 'Sì' : '']));
       };
     }

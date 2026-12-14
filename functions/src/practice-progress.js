@@ -124,13 +124,14 @@ function practiceAttribution(practice, linkedSources) {
   if (type === 'DIRETTA' || (!type && legacy.categoria === 'diretto')) {
     return {source:'Diretto', category:'direct', referrer:''};
   }
-  const source = (type === 'ALTRO' && who) || linkedSources.get(practice.id)
+  const confirmedSource = linkedSources.get(practice.id);
+  const source = (type === 'ALTRO' && who) || confirmedSource
     || (legacy.categoria === 'web' && legacy.canaleWeb)
     || (legacy.categoria === 'altro' && legacy.altroDettaglio)
     || 'Provenienza da verificare';
   if (isCredipassSource(source)) return {source:'Credipass', category:'other', referrer:''};
   const category = sourceCategory(source);
-  return {source, category:category === 'direct' ? 'unknown' : category, referrer:category === 'referrer' ? (who || source) : ''};
+  return {source, category:category === 'direct' && source !== confirmedSource ? 'unknown' : category, referrer:category === 'referrer' ? (who || source) : ''};
 }
 
 function practiceSource(practice, linkedSources) {
