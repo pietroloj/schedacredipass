@@ -116,3 +116,13 @@ test('excludes report alignment dates and uses the Rome day for recorded changes
   assert.equal(practiceProgress({stato_pratica:'stipulato',stato_pratica_aggiornato_il:update,
     report_alignment:{state:'stipulato',updatedAt:'2026-04-01T10:00:00Z'}}).stateDate,'');
 });
+
+test('counts CT as stipulated and groups Credipass while retaining the original lead label', () => {
+  const {currentPracticeState, practiceAttribution} = require('../functions/src/practice-progress');
+  const {displaySource} = require('../functions/src/lead-display');
+  assert.equal(currentPracticeState({stato_pratica:'CT'}),'stipulato');
+  assert.equal(currentPracticeState({stato_pratica:'pre_stipula',stato:'CT'}),'pre_stipula');
+  assert.equal(displaySource({source:'Sito Credipass Cqs',subchannel:'Adv'}),'Credipass');
+  assert.equal(displaySource({source:'Sito Credipass Cqs',subchannel:'Adv'},{raw:true}),'Sito Credipass Cqs / Adv');
+  assert.equal(practiceAttribution({provenienza:{categoria:'web',canaleWeb:'Web App Credipass'}},new Map()).source,'Credipass');
+});

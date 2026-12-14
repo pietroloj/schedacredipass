@@ -86,3 +86,8 @@
 .progress-record-actions .empty:empty,.progress-record-actions div:empty{display:none}
 .progress-link-candidate{display:grid;gap:5px;border-top:1px solid #dfe8eb;padding:8px 0}
 .progress-link-candidate button{justify-self:start}
+.progress-missing,.progress-record-row small.progress-missing,.progress-field-missing dt{color:#a22431;font-weight:650}
+.progress-record-fields .progress-field-missing{border-top-color:#e4b7bc}
+.progress-lead-toggle{cursor:pointer;color:#09635e;font-weight:650;margin-bottom:8px}
+.progress-record-actions details{max-width:100%;width:100%}
+.progress-record-actions>form{padding-bottom:8px}

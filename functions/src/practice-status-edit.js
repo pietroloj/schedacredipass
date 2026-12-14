@@ -73,3 +73,52 @@ exports.updateDashboardPracticeStatus = onCall({region:'us-central1'}, async req
 });
 
 exports.labels = labels;
+
+exports.completeDashboardPracticeFields = onCall({region:'us-central1'}, async request => {
+  const {practiceId, consultationDate, category, source} = request.data || {};
+  if (typeof practiceId !== 'string' || !practiceId || practiceId.length > 300 || practiceId.includes('/')) {
+    throw new HttpsError('invalid-argument', 'Fascicolo non valido.');
+  }
+  const {day} = require('./dashboard-period');
+  const kinds = {direct:'DIRETTA', agency:'AGENZIA_IMMOBILIARE', referrer:'SEGNALATORE', other:'ALTRO'};
+  const label = typeof source === 'string' ? source.trim().slice(0,160) : '';
+  if ((!consultationDate && !category)
+    || (consultationDate && (day(consultationDate) !== consultationDate || consultationDate > new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome'}).format(new Date())))
+    || (category && (!Object.hasOwn(kinds,category) || (category !== 'direct' && !label)))) {
+    throw new HttpsError('invalid-argument', 'Indica una data di consulenza valida oppure una provenienza completa.');
+  }
+  const snapshot = await access(request, practiceId, 'cambia_stato');
+  const timestamp = admin.firestore.FieldValue.serverTimestamp();
+  return admin.firestore().runTransaction(async tx => {
+    const current = await tx.get(snapshot.ref);
+    const data = current.data();
+    if (!data || owner(data) !== owner(snapshot.data())) {
+      throw new HttpsError('failed-precondition', 'Il fascicolo è cambiato. Aggiorna i dati e riprova.');
+    }
+    const patch = {};
+    if (consultationDate) {
+      if (day(data.data_consulenza) && day(data.data_consulenza) !== consultationDate) {
+        throw new HttpsError('failed-precondition', 'La data di consulenza è già presente. Apri il fascicolo completo per modificarla.');
+      }
+      patch.data_consulenza = consultationDate;
+    }
+    if (category) {
+      const {practiceAttribution} = require('./practice-progress');
+      if (practiceAttribution(data,new Map()).category !== 'unknown') {
+        throw new HttpsError('failed-precondition', 'La provenienza è già presente. Apri il fascicolo completo per modificarla.');
+      }
+      if (category === 'direct' && data.crm_lead_id) {
+        throw new HttpsError('failed-precondition', 'Questo fascicolo ha un lead CRM. Controlla prima il collegamento.');
+      }
+      Object.assign(patch, {tipo_fonte_pratica:kinds[category], segnalatore_riferimento:category === 'direct' ? '' : label,
+        provenienza_aggiornata_il:timestamp});
+    }
+    patch.attivita_interne = admin.firestore.FieldValue.arrayUnion({
+      tipo:'dati_dashboard', titolo:'Dati del fascicolo completati',
+      descrizione:[consultationDate && 'Data consulenza', category && 'Provenienza'].filter(Boolean).join(' · '),
+      creato_il:new Date().toISOString(),
+    });
+    tx.update(snapshot.ref,patch);
+    return {ok:true};
+  });
+});

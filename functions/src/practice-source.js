@@ -1102,7 +1102,7 @@ const dashboardGestionaleDati =
         const source = displaySource(lead);
         leadCounts[source] = (leadCounts[source] || 0) + 1;
         const practice = matched.linked.get(leadIndex);
-        leadItems.push({name:cleanText(lead.name,160) || 'Nome non disponibile', date:received?.toISOString() || null, source, sourceCategory:sourceCategory(source), consultantUid:cleanText(lead.consultantUid), practiceId:practice?.id||null, practiceConsultantUid:practice?reconciliation.owner(practice):null, practiceStarted:reconciliation.practiceStarted(practice), progress:practice ? practiceProgress(practice) : null, confirmedLink:Boolean(practice && reconciliation.confirmedPracticeId(lead) === practice.id), matchStatus:practice?'collegata':matched.ambiguousLeadIndices.has(leadIndex)?'da_verificare':'non_collegata'});
+        leadItems.push({name:cleanText(lead.name,160) || 'Nome non disponibile', date:received?.toISOString() || null, source, originalSource:displaySource(lead,{raw:true}), sourceCategory:sourceCategory(source), consultantUid:cleanText(lead.consultantUid), practiceId:practice?.id||null, practiceConsultantUid:practice?reconciliation.owner(practice):null, practiceStarted:reconciliation.practiceStarted(practice), progress:practice ? practiceProgress(practice) : null, confirmedLink:Boolean(practice && reconciliation.confirmedPracticeId(lead) === practice.id), matchStatus:practice?'collegata':matched.ambiguousLeadIndices.has(leadIndex)?'da_verificare':'non_collegata'});
         leadTotal++;
       }
       for(const practice of leadPeriodPractices){
@@ -1571,6 +1571,8 @@ const dashboardGestionaleDati =
 
 
       const progressPermissions = require('./config/permissions').mergePermissions(role, profile.permessi);
+      const linkedOriginalSources = new Map(leadItems.filter(lead => lead.confirmedLink)
+        .map(lead => [lead.practiceId, lead.originalSource]));
       const linkedLeadDates = new Map(leadItems.filter(lead => lead.confirmedLink)
         .map(lead => [lead.practiceId, periodDay(lead.date)]));
       const progressRecords = practices.map(practice => {
@@ -1592,8 +1594,12 @@ const dashboardGestionaleDati =
           amount: cleanText(practice.importo_richiesto, 80),
           updated: periodDay(practice.stato_pratica_aggiornato_il),
           verifiedLead: linkedSources.has(practice.id),
+          canUpdateFields: role === 'admin' || Boolean(progressPermissions.cambia_stato),
+          originalSource: practiceAttribution(practice, new Map()).source === 'Provenienza da verificare'
+            ? linkedOriginalSources.get(practice.id) || attribution.source
+            : cleanText(practice.segnalatore_riferimento || practice.provenienza?.agenziaNome || practice.provenienza?.segnalatoDa || practice.provenienza?.canaleWeb || practice.provenienza?.altroDettaglio || attribution.source),
           canUpdate: role === 'admin' || Boolean(progressPermissions.cambia_stato),
-          canLink: role === 'admin' || (Boolean(progressPermissions.modifica_scheda_consulenza) && reconciliation.owner(practice) === uid),
+          canLink: role === 'admin' || ((role === 'segreteria' && progressPermissions.cambia_stato) || (Boolean(progressPermissions.modifica_scheda_consulenza) && reconciliation.owner(practice) === uid)),
           ...practiceProgress(practice),
         };
       });

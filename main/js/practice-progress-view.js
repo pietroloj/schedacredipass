@@ -23,6 +23,14 @@
     return el;
   }
 
+  const completeness = [
+    ['Stato da verificare', 'Stato', row => row.current === 'da_verificare'],
+    ['Provenienza da verificare', 'Provenienza', row => row.category === 'unknown'],
+    ['Data consulenza mancante', 'Data consulenza', row => !row.consultationDate],
+    ['Lead da associare o verificare', 'Lead CRM', row => row.category !== 'direct' && !row.verifiedLead],
+  ];
+  const pending = row => row.id ? completeness.filter(([, , missing]) => missing(row)) : [];
+
   const draftNotes = new Map();
   function showRecords(segment, source, trigger, timelineApi) {
     const dialog = get('progress-records');
@@ -36,26 +44,32 @@
       const heading = node('h3', record.name || 'Nominativo non disponibile');
       const fields = [
         ['Provenienza', record.source], ['Consulente', record.consultant], ['Segnalatore', record.referrer],
-        ['Stato attuale', record.current ? stateLabel(record.current) : ''],
+        ['Stato', record.current ? stateLabel(record.current) : ''],
         ['Arrivo lead', date(record.date || record.linkedLeadDate)], ['Apertura fascicolo', date(record.createdDate)],
         ['Data consulenza', date(record.consultationDate)], ['Scadenza promemoria', date(record.reminderDate)],
         ['Lead CRM', record.verifiedLead ? record.linkedLeadId || 'Collegamento confermato' : record.category === 'direct' ? 'Diretta' : 'Da collegare o verificare'],
         ['Importo richiesto', record.amount],
         [record.updatedIsImport ? 'Data registrazione nel gestionale' : 'Ultimo aggiornamento stato', date(record.updated)],
         ['Finalità', record.purpose], ['Banca', record.bank], ['Numero pratica in banca', record.bankReference],
-      ].filter(([, value]) => value);
+      ].filter(([label, value]) => value || pending(record).some(([,field]) => field === label));
       const grid = node('dl', undefined, 'progress-record-fields');
       for (const [label, value] of fields) {
         const pair = node('div');
-        pair.append(node('dt',label), node('dd',value));
+        const issue = pending(record).find(([,field]) => field === label);
+        if (issue) pair.classList.add('progress-field-missing');
+        pair.append(node('dt', issue ? label + ' *' : label), node('dd',value || 'Da compilare'));
         grid.append(pair);
       }
       detail.replaceChildren(heading, grid);
+      if (pending(record).length) detail.append(node('p', 'Da completare: ' + pending(record).map(([,label]) => label).join(', '), 'progress-missing'));
       if (record.id && !record.demo) {
         const refreshDetail = () => {
           if (selected.getAttribute('aria-pressed') !== 'true' || !dialog.open) return;
           const previousScroll = detail.scrollTop;
           selected.querySelector('small').textContent = stateLabel(record.current);
+          const issues = selected.querySelector('.progress-missing');
+          if (issues && pending(record).length) issues.textContent = '* ' + pending(record).map(([,label]) => label).join(' · ');
+          else issues?.remove();
           open(record, selected);
           detail.scrollTop = previousScroll;
         };
@@ -82,6 +96,7 @@
         button.type = 'button';
         button.append(node('strong', record.name || 'Nominativo non disponibile'),
           node('small', record.current ? stateLabel(record.current) : date(record.date) || 'Lead'));
+        if (pending(record).length) button.append(node('small', '* ' + pending(record).map(([,label]) => label).join(' · '), 'progress-missing'));
         button.onclick = () => open(record, button);
         rows.append(button);
         buttons.push(button);
@@ -231,21 +246,36 @@
       actions.append(form);
     }
     if (record.canLink && !record.verifiedLead && record.category !== 'direct') {
-      const find = node('button', 'Cerca lead da associare', 'btn light');
-      find.type = 'button';
+      const picker = node('details');
+      picker.open = pending(record).some(([,field]) => field === 'Lead CRM');
+      picker.append(node('summary','Associa un lead esistente', 'progress-lead-toggle'));
+      const form = node('form');
+      const search = node('input');
+      search.type = 'search';
+      search.placeholder = 'Nome, cognome o ID del lead';
+      const label = node('label','Ricerca nel CRM');
+      label.append(search);
+      const find = node('button', 'Cerca lead', 'btn light');
       const candidates = node('div');
-      find.onclick = async () => {
+      form.append(label,find);
+      form.onsubmit = async event => {
+        event.preventDefault();
+        const query = search.value.trim();
+        if (query && query.length < 3) {
+          feedback.textContent = 'Scrivi almeno tre caratteri.';
+          return;
+        }
         find.disabled = true;
+        candidates.replaceChildren();
         feedback.textContent = 'Ricerca nel CRM…';
         try {
-          const result = await api.candidates(record.id);
-          feedback.textContent = result.matches.length ? 'Controlla i riscontri prima di associare il lead.' : 'Nessun lead associabile per nome o recapito.';
-          candidates.replaceChildren();
+          const result = await api.candidates(record.id,query);
+          feedback.textContent = result.matches.length ? 'Seleziona il lead dall’elenco.' : 'Nessun lead trovato. Prova con il cognome o l’ID.';
           for (const match of result.matches) {
             const row = node('div', undefined, 'progress-link-candidate');
             const button = node('button', match.alreadyLinked ? 'Già associato' : 'Associa lead', 'btn light');
             button.type = 'button';
-            button.disabled = match.alreadyLinked;
+            button.disabled = match.alreadyLinked || !match.fields.length;
             button.onclick = async () => {
               if (button.disabled) return;
               button.disabled = true;
@@ -261,7 +291,8 @@
                 button.disabled = false;
               }
             };
-            row.append(node('strong',match.name), node('small',[match.created,match.source,...match.fields].filter(Boolean).join(' · ')), button);
+            row.append(node('strong',match.name), node('small',[match.id,match.created,match.ownerName,match.source].filter(Boolean).join(' · ')),
+              node('small',match.fields.length ? 'Corrispondenza: ' + match.fields.join(', ') : 'Verifica nominativo e recapiti nel fascicolo'),button);
             candidates.append(row);
           }
         } catch (error) {
@@ -270,7 +301,56 @@
           find.disabled = false;
         }
       };
-      actions.append(find,candidates);
+      picker.append(form,candidates);
+      actions.append(picker);
+    }
+    if (record.canUpdateFields && (!record.consultationDate || record.category === 'unknown')) {
+      const form = node('form');
+      const dateInput = node('input');
+      dateInput.type = 'date';
+      const type = node('select');
+      const source = node('input');
+      source.maxLength = 160;
+      const dateLabel = node('label','Data consulenza *','progress-missing');
+      const typeLabel = node('label','Tipo di provenienza *','progress-missing');
+      const sourceLabel = node('label','Nome agenzia, segnalatore o canale');
+      const save = node('button','Salva dati mancanti','btn light');
+      type.append(new Option('Seleziona',''),new Option('Diretta','direct'),new Option('Agenzia immobiliare','agency'),
+        new Option('Segnalatore','referrer'),new Option('Altro canale','other'));
+      dateLabel.append(dateInput); typeLabel.append(type); sourceLabel.append(source);
+      type.onchange = () => {
+        sourceLabel.hidden = !type.value || type.value === 'direct';
+        source.required = !sourceLabel.hidden;
+      };
+      type.onchange();
+      if (!record.consultationDate) form.append(dateLabel);
+      if (record.category === 'unknown') form.append(typeLabel,sourceLabel);
+      form.append(save);
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (!dateInput.value && !type.value) {
+          feedback.textContent = 'Compila almeno un campo.';
+          return;
+        }
+        save.disabled = true;
+        feedback.textContent = 'Salvataggio…';
+        try {
+          await api.complete({practiceId:record.id,consultationDate:dateInput.value,category:type.value,source:source.value.trim()});
+          if (dateInput.value) record.consultationDate = dateInput.value;
+          if (type.value) {
+            record.category = type.value;
+            record.source = type.value === 'direct' ? 'Diretto' : source.value.trim();
+            record.referrer = type.value === 'referrer' ? record.source : '';
+          }
+          redraw();
+          api.refresh();
+        } catch (error) {
+          feedback.textContent = error.message || 'Salvataggio non riuscito.';
+        } finally {
+          save.disabled = false;
+        }
+      };
+      actions.prepend(form);
     }
     if (actions.childElementCount) {
       actions.append(feedback);
@@ -390,6 +470,16 @@
     const allLeads = (data.leadAcquisition?.items || []).filter(lead => lead.matchStatus !== 'diretta')
       .map(lead => ({...lead, category:lead.sourceCategory || 'other'}));
     const all = [...records,...allLeads];
+    const categories = {direct:'Dirette',agency:'Agenzie immobiliari',referrer:'Segnalatori',other:'Altri canali',unknown:'Da verificare'};
+    const inventory = new Map();
+    for (const [kind,list] of [['Fascicoli',records],['Lead',allLeads]]) for (const row of list) {
+      const original = row.originalSource || row.source || 'Da verificare';
+      const result = [categories[row.category] || 'Da verificare',original,sourceName(row),kind];
+      const key = JSON.stringify(result);
+      const entry = inventory.get(key);
+      if (entry) entry[4]++;
+      else inventory.set(key,[...result,1]);
+    }
     const value = id => get('progress-' + id).value;
     const mapOf = (rows, key, label = key) => new Map(rows.filter(key).map(row => [key(row),label(row)]));
     populateOptions('progress-source','Tutte',mapOf(all,groupOf,sourceName));
@@ -487,17 +577,12 @@
       get('progress-chart-heading').textContent = title;
       if (format === 'donut') donut(get('progress-chart'),segments,scope,['funnel','monthly-leads'].includes(chosen) ? 'lead' : 'fascicoli',api);
       else tableOrBars(get('progress-chart'),segments,scope,api,format === 'bars');
-      const audit = [
-        ['Stato da verificare', portfolio.filter(row => row.current === 'da_verificare')],
-        ['Provenienza da verificare', portfolio.filter(row => row.category === 'unknown')],
-        ['Data consulenza mancante', portfolio.filter(row => !row.consultationDate)],
-        ['Lead da associare o verificare', portfolio.filter(row => row.category !== 'direct' && !row.verifiedLead)],
-      ];
+      const audit = completeness.map(([label,,missing]) => [label,portfolio.filter(missing)]);
       if (start || end) audit.push(['Fuori filtro perché senza data',matching.filter(row => !dateOf(row,dateField))]);
       const auditList = node('ul',undefined,'progress-coverage-list');
       for (const [label,rows] of audit) {
         const item = node('li');
-        const button = node('button', label);
+        const button = node('button', rows.length ? '* ' + label : label, rows.length ? 'progress-missing' : undefined);
         button.type = 'button';
         button.append(node('strong',number.format(rows.length)));
         button.onclick = () => showRecords({label,rows},scope,button,api);
@@ -508,6 +593,8 @@
       get('progress-download').onclick = () => {
         const choice = value('export');
         if (choice === 'svg') saveGraphic(title,scope,format,segments);
+        else if (choice === 'sources') saveCsv('credipass-inventario-provenienze',['Tipo','Provenienza originale','Provenienza nel cruscotto','Archivio','Totale'],
+          [...inventory.values()].sort((a,b) => a[0].localeCompare(b[0],'it') || a[1].localeCompare(b[1],'it') || a[3].localeCompare(b[3],'it')));
         else if (choice === 'summary') saveCsv('credipass-riepilogo',['Indicatore','Filtri','Voce','Totale'],
           [...kpis.map(([label,rows]) => ['Contatori',scope,label,rows.length]), ...segments.map(item => [title,scope,item.label,item.rows.length])]);
         else if (choice === 'leads') saveCsv('credipass-lead',['Nominativo','Arrivo','Provenienza lead','Consulente','Fascicolo confermato','Stato fascicolo'],

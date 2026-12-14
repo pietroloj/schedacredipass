@@ -247,7 +247,7 @@ td strong{color:var(--navy)}
         <label for="progress-export">Esporta</label>
         <select id="progress-export">
           <option value="summary">Riepilogo CSV</option><option value="records">Elenco fascicoli CSV</option>
-          <option value="leads">Elenco lead CSV</option><option value="svg">Grafico o tabella SVG</option>
+          <option value="leads">Elenco lead CSV</option><option value="sources">Inventario provenienze CSV</option><option value="svg">Grafico o tabella SVG</option>
         </select>
         <button type="button" class="btn light" id="progress-download">Scarica</button>
       </div>
@@ -434,7 +434,8 @@ const progressCall = (name, data) => fn.httpsCallable(name)(data).then(result =>
 const progressTimeline = {
   read: practiceId => progressCall('readPracticeTimeline', {practiceId}),
   add: (practiceId, note, requestId) => progressCall('addPracticeTimelineNote', {practiceId, note, requestId}),
-  candidates: practiceId => progressCall('findConsultationLead', {practiceId}),
+  candidates: (practiceId, query) => progressCall('findConsultationLead', {practiceId, query}),
+  complete: data => progressCall('completeDashboardPracticeFields', data),
   link: (practiceId, leadId) => progressCall('linkConsultationLead', {practiceId, leadId}),
   update: data => progressCall('updateDashboardPracticeStatus', data),
   refresh: () => loadPracticeProgress(),

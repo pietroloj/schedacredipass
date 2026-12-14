@@ -1,6 +1,7 @@
 'use strict';
 
 const {norm, practiceStarted} = require('./lead-reconciliation');
+const {isCredipassSource} = require('./lead-display');
 const {day} = require('./dashboard-period');
 const {ms} = require('./dashboard-metrics');
 const romeDay = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Rome'});
@@ -14,7 +15,7 @@ const stages = {
 };
 
 const stateAliases = {
-  stipulata:'stipulato', rogito_stipulato:'stipulato', atto_stipulato:'stipulato',
+  ct:'stipulato', stipulata:'stipulato', rogito_stipulato:'stipulato', atto_stipulato:'stipulato',
   in_istruttoria:'istruttoria', in_istruttoria_banca:'valutazione_reddituale',
   in_attesa_documenti:'attesa_documenti', attesa_documentazione:'attesa_documenti',
   in_raccolta_documenti:'raccolta_documentale', in_raccolta_documentale:'raccolta_documentale',
@@ -26,7 +27,7 @@ const stateAliases = {
 
 function normalizeState(value) {
   const key = norm(typeof value === 'string' ? value : '').replace(/ /g, '_');
-  return stateAliases[key] || key;
+  return Object.hasOwn(stateAliases,key) ? stateAliases[key] : key;
 }
 
 function currentPracticeState(practice) {
@@ -108,22 +109,25 @@ function sourceCategory(label) {
 
 function practiceAttribution(practice, linkedSources) {
   const legacy = practice.provenienza || {};
+  const agencySource = source => isCredipassSource(source)
+    ? {source:'Credipass',category:'other',referrer:''} : {source,category:'agency',referrer:''};
   const type = String(practice.tipo_fonte_pratica || '').trim().toUpperCase();
   const who = String(practice.segnalatore_riferimento || legacy.segnalatoDa || '').trim();
   if (type === 'AGENZIA_IMMOBILIARE' || (!type && legacy.categoria === 'agenzia_immobiliare')) {
-    return {source: String(practice.segnalatore_riferimento || legacy.agenziaNome || 'Agenzia non specificata').trim(),
-      category:'agency', referrer:''};
+    return agencySource(String(practice.segnalatore_riferimento || legacy.agenziaNome || 'Agenzia non specificata').trim());
   }
   if (type === 'SEGNALATORE' || (!type && legacy.categoria === 'passaparola')) {
-    return {source: who || 'Segnalatore non specificato', category:'referrer', referrer:who};
+    return isCredipassSource(who) ? {source:'Credipass',category:'other',referrer:''}
+      : {source: who || 'Segnalatore non specificato', category:'referrer', referrer:who};
   }
   if (type === 'DIRETTA' || (!type && legacy.categoria === 'diretto')) {
     return {source:'Diretto', category:'direct', referrer:''};
   }
-  const source = linkedSources.get(practice.id)
+  const source = (type === 'ALTRO' && who) || linkedSources.get(practice.id)
     || (legacy.categoria === 'web' && legacy.canaleWeb)
     || (legacy.categoria === 'altro' && legacy.altroDettaglio)
     || 'Provenienza da verificare';
+  if (isCredipassSource(source)) return {source:'Credipass', category:'other', referrer:''};
   const category = sourceCategory(source);
   return {source, category:category === 'direct' ? 'unknown' : category, referrer:category === 'referrer' ? (who || source) : ''};
 }

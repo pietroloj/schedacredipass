@@ -3,7 +3,7 @@
 const admin = require('firebase-admin');
 const {onCall, HttpsError} = require('firebase-functions/v2/https');
 const {staff, access} = require('./operational-security');
-const {identityMatches, confirmedPracticeId, owner} = require('./lead-reconciliation');
+const {identityMatches, confirmedPracticeId, owner, norm} = require('./lead-reconciliation');
 
 const options = {region: 'us-central1'};
 const db = admin.firestore();
@@ -21,8 +21,14 @@ exports.findConsultationLead = onCall(options, async request => {
   if (practiceId !== undefined && !validId(practiceId)) {
     throw new HttpsError('invalid-argument', 'Fascicolo non valido.');
   }
-  const profile = await staff(request, practiceId ? 'modifica_scheda_consulenza' : 'crea_pratiche');
-  const practice = practiceId ? (await access(request, practiceId, 'modifica_scheda_consulenza')).data() : request.data;
+  const profile = await staff(request);
+  const permission = practiceId && profile.ruolo === 'segreteria' ? 'cambia_stato'
+    : practiceId ? 'modifica_scheda_consulenza' : 'crea_pratiche';
+  const practice = practiceId ? (await access(request, practiceId, permission)).data() : request.data;
+  if (!practiceId) await staff(request, permission);
+  const query = practiceId ? String(request.data?.query || '').trim().slice(0,160) : '';
+  const tokens = norm(query).split(' ').filter(Boolean);
+  if (query && (query.length < 3 || !tokens.length)) return {matches:[]};
   const uid = request.auth.uid;
   const collection = db.collection('crm_leads_2026');
   const snapshots = profile.ruolo === 'admin' ? [await collection.get()]
@@ -34,12 +40,13 @@ exports.findConsultationLead = onCall(options, async request => {
     const available = practiceId
       ? (!linked || linked === practiceId) && (!practice.crm_lead_id || practice.crm_lead_id === doc.id)
       : !confirmedPracticeId(lead);
-    return fields.length && available
-      ? [{id: doc.id, name: lead.name || '', created: lead.created || '', source: lead.source || '',
+    const searchable = query && (query === doc.id || tokens.every(token => norm(lead.name).includes(token)));
+    return (query ? searchable : fields.length) && available
+      ? [{id: doc.id, name: lead.name || '', created: lead.created || '', source: lead.source || '', ownerName: lead.owner || '',
         fields, alreadyLinked: Boolean(practiceId && confirmedPracticeId(lead) === practiceId && practice.crm_lead_id === doc.id)}]
       : [];
   }));
-  return {matches: matches.sort((a, b) => b.fields.length - a.fields.length)};
+  return {matches: matches.sort((a, b) => b.fields.length - a.fields.length).slice(0,50)};
 });
 
 exports.linkConsultationLead = onCall(options, async request => {
@@ -48,15 +55,16 @@ exports.linkConsultationLead = onCall(options, async request => {
   if (![leadId, practiceId].every(validId)) {
     throw new HttpsError('invalid-argument', 'Collegamento non valido.');
   }
-  const profile = await staff(request, 'modifica_scheda_consulenza');
-  const practice = await access(request, practiceId, 'modifica_scheda_consulenza');
+  const profile = await staff(request);
+  const permission = profile.ruolo === 'segreteria' ? 'cambia_stato' : 'modifica_scheda_consulenza';
+  const practice = await access(request, practiceId, permission);
   const ref = db.collection('crm_leads_2026').doc(leadId);
   await db.runTransaction(async tx => {
     const [leadSnapshot, practiceSnapshot] = await Promise.all([tx.get(ref), tx.get(practice.ref)]);
     const lead = leadSnapshot.data();
     const data = practiceSnapshot.data();
     if (!lead || !data || (profile.ruolo !== 'admin'
-      && (!leadOwners(profile, uid).has(lead.owner_uid) || owner(data) !== uid))) {
+      && (!leadOwners(profile, uid).has(lead.owner_uid) || owner(data) !== owner(practice.data()) || (profile.ruolo !== 'segreteria' && owner(data) !== uid)))) {
       throw new HttpsError('permission-denied', 'Collegamento non autorizzato.');
     }
     const previous = confirmedPracticeId(lead);
