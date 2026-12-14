@@ -91,3 +91,5 @@
 .progress-lead-toggle{cursor:pointer;color:#09635e;font-weight:650;margin-bottom:8px}
 .progress-record-actions details{max-width:100%;width:100%}
 .progress-record-actions>form{padding-bottom:8px}
+
+.progress-coverage-list button.progress-missing{color:#a22431}
