@@ -6,18 +6,7 @@ const {staff, access} = require('./operational-security');
 const {owner} = require('./lead-reconciliation');
 const {currentPracticeState} = require('./practice-progress');
 
-const labels = {
-  da_istruire:'Da avviare', istruttoria:'In istruttoria', integrazione_documenti:'Integrazione documenti',
-  attesa_documenti:'In attesa di documenti', raccolta_documentale:'In raccolta documentale', in_verifica:'In verifica',
-  caricato_banca:'Caricata in banca', valutazione_reddituale:'In istruttoria banca',
-  integrazione_banca:'In integrazione banca', deliberata:'Deliberata',
-  delibera_reddituale_ok:'Delibera reddituale OK', delibera_reddituale_ko:'Delibera reddituale KO',
-  voucher_approvato:'Voucher approvato', attesa_perizia:'In attesa di perizia', perizia_in_corso:'Perizia in corso',
-  perizia_ok:'Perizia OK', perizia_ko:'Perizia KO', attesa_documentazione_notarile:'Attesa documentazione notarile',
-  chiamata_atto:"Chiamata d’atto", pre_stipula:'Pre-stipula', stipulato:'Stipulata', sospesa:'Sospesa',
-  non_finanziabile:'Non finanziabile', non_interessato:'Non interessato',
-  rifiutata:'Rifiutata', declinata:'Declinata', annullata:'Annullata', rinunciata:'Rinunciata',
-};
+const labels = require('./practice-status-labels');
 const reminderStates = new Set(['sospesa', 'attesa_documenti']);
 const documentStates = new Set(['da_istruire','attesa_documenti','raccolta_documentale','istruttoria','integrazione_documenti','sospesa']);
 
@@ -79,7 +68,7 @@ exports.completeDashboardPracticeFields = onCall({region:'us-central1'}, async r
   if (typeof practiceId !== 'string' || !practiceId || practiceId.length > 300 || practiceId.includes('/')) {
     throw new HttpsError('invalid-argument', 'Fascicolo non valido.');
   }
-  const {day} = require('./dashboard-period');
+  const {day, consultationDay} = require('./dashboard-period');
   const kinds = {direct:'DIRETTA', agency:'AGENZIA_IMMOBILIARE', referrer:'SEGNALATORE', other:'ALTRO'};
   const label = typeof source === 'string' ? source.trim().slice(0,160) : '';
   if ((!consultationDate && !category)
@@ -97,7 +86,7 @@ exports.completeDashboardPracticeFields = onCall({region:'us-central1'}, async r
     }
     const patch = {};
     if (consultationDate) {
-      if (day(data.data_consulenza) && day(data.data_consulenza) !== consultationDate) {
+      if (consultationDay(data) && consultationDay(data) !== consultationDate) {
         throw new HttpsError('failed-precondition', 'La data di consulenza è già presente. Apri il fascicolo completo per modificarla.');
       }
       patch.data_consulenza = consultationDate;

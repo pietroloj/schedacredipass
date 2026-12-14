@@ -123,15 +123,32 @@ function mergeLead(old,row,resolved,now,replaceRecalls = false) {
   return Object.keys(patch).length?{kind:'updated',patch}:{kind:'unchanged'};
 }
 
-exports.importaLeadCredipass2026=onCall({region:'us-central1',timeoutSeconds:540,memory:'1GiB'},async request=>{
+const importOptions = {region:'us-central1',timeoutSeconds:540,memory:'1GiB'};
+
+function reconcileProvenance(old, row) {
+  const patch = {};
+  const snapshot = {...old.credipassSnapshot};
+  for (const key of ['source','subchannel','convention','agency','network']) {
+    const value = row[key];
+    if (!value || value === '—') continue;
+    if (!old[key] || old[key] === '—' || old.credipassSnapshot?.[key] === old[key]) {
+      if (value !== old[key]) patch[key] = value;
+    }
+    snapshot[key] = value;
+  }
+  if (Object.keys(patch).length) patch.credipassSnapshot = snapshot;
+  return patch;
+}
+
+async function importCredipassLeads(request, sourceOnly) {
   if (!request.auth?.uid) throw new HttpsError('unauthenticated','Accesso richiesto.');
   const db=admin.firestore(),uid=request.auth.uid;
   const profiles=await db.collection('consulenti').get();
   const caller=profiles.docs.find(doc=>doc.id===uid)?.data();
-  if (!caller||caller.attivo===false||!['consulente','responsabile','segreteria'].includes(caller.ruolo)) {
+  if (!caller||caller.attivo===false||!['consulente','responsabile','segreteria', ...(sourceOnly ? ['admin'] : [])].includes(caller.ruolo)) {
     throw new HttpsError('permission-denied','Il profilo non è abilitato a importare lead.');
   }
-  const replaceRecalls = request.data?.replaceRecalls === true;
+  const replaceRecalls = !sourceOnly && request.data?.replaceRecalls === true;
   if (replaceRecalls && caller.permessi?.gestisce_reminder === false) {
     throw new HttpsError('permission-denied','Il profilo non è abilitato a modificare i richiami.');
   }
@@ -157,11 +174,19 @@ exports.importaLeadCredipass2026=onCall({region:'us-central1',timeoutSeconds:540
   for(let i=0;i<rows.length;i+=30){
     const processed=await Promise.all(rows.slice(i,i+30).map(async row=>{
       const resolved=people.get(nameKey(row.receivedBy));
-      if(!resolved)return 'skipped';
+      if(!sourceOnly && !resolved)return 'skipped';
       const ref=db.collection(collection).doc(row.id);
       return db.runTransaction(async tx=>{
         const old=(await tx.get(ref)).data();
-        if(old&&!scope.has(old.owner_uid))return 'skipped';
+        if(old && caller.ruolo !== 'admin' && !scope.has(old.owner_uid))return 'skipped';
+        if (sourceOnly) {
+          if (!old) return 'skipped';
+          if (nameKey(old.name) !== nameKey(row.name)) return 'skipped';
+          const patch = reconcileProvenance(old,row);
+          if (!Object.keys(patch).length) return 'unchanged';
+          tx.update(ref,patch);
+          return 'updated';
+        }
         const result=mergeLead(old,row,resolved,now,replaceRecalls);
         if(result.patch)tx.set(ref,result.patch,{merge:true});
         return result.kind;
@@ -170,7 +195,10 @@ exports.importaLeadCredipass2026=onCall({region:'us-central1',timeoutSeconds:540
     for(const kind of processed)counts[kind]++;
   }
   return counts;
-});
+}
+exports.importaLeadCredipass2026 = onCall(importOptions, request => importCredipassLeads(request,false));
+exports.aggiornaProvenienzeLeadCredipass = onCall(importOptions, request => importCredipassLeads(request,true));
+exports.reconcileProvenance = reconcileProvenance;
 
 exports.parseExport=parseExport;
 exports.mergeLead=mergeLead;

@@ -3609,3 +3609,5 @@ exports.importPracticeReport = require("./practice-report-import").importPractic
 exports.updateDashboardPracticeStatus = require('./practice-status-edit').updateDashboardPracticeStatus;
 
 exports.completeDashboardPracticeFields = require('./practice-status-edit').completeDashboardPracticeFields;
+
+exports.aggiornaProvenienzeLeadCredipass = require('./crm-lead-import').aggiornaProvenienzeLeadCredipass;

@@ -2,7 +2,7 @@
 
 const {norm, practiceStarted} = require('./lead-reconciliation');
 const {isCredipassSource} = require('./lead-display');
-const {day} = require('./dashboard-period');
+const {consultationDay} = require('./dashboard-period');
 const {ms} = require('./dashboard-metrics');
 const romeDay = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Rome'});
 const romeCalendar = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Rome', year:'numeric', month:'2-digit'});
@@ -31,11 +31,12 @@ function normalizeState(value) {
 }
 
 function currentPracticeState(practice) {
-  for (const value of [practice.stato_pratica, practice.stato, practice.workflowStatus, practice.stato_pratica_label]) {
+  const fields = [practice.stato_pratica, practice.stato, practice.workflowStatus, practice.stato_pratica_label];
+  for (const value of fields) {
     const state = normalizeState(value);
     if (state && !['da_verificare', 'non_registrato', 'non_registrata', 'non_definito', 'sconosciuto'].includes(state)) return state;
   }
-  return 'da_verificare';
+  return fields.some(value => normalizeState(value)) ? 'da_verificare' : 'da_istruire';
 }
 
 function practiceProgress(practice) {
@@ -65,7 +66,7 @@ function practiceProgress(practice) {
     return dates.length ? [[key, romeCalendar.format(new Date(Math.min(...dates)))]] : [];
   }));
   return {
-    consultation: Boolean(day(practice.data_consulenza) || practice.ultimo_aggiornamento_scheda
+    consultation: Boolean(consultationDay(practice) || practice.ultimo_aggiornamento_scheda
       || practice.scheda_consulenza_pdf_path || practice.scheda_consulenza_pdf_url),
     started,
     updatedIsImport,

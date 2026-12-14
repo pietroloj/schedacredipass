@@ -9,9 +9,10 @@ function displaySource(lead, {raw = false} = {}) {
   if (!raw && isCredipassSource(source)) return 'Credipass';
   const professionecasa = /^professione[ _-]*casa(?:\s+(.+))?$/i.exec(source);
   if (professionecasa) {
-    const branch = [lead.convention, lead.partner, lead.subchannel].map(value =>
-      String(value || '').match(/\(([^()]+)\)\s*$/)?.[1]?.trim()
-    ).find(value => value && !/^network$/i.test(value)) || professionecasa[1] || '';
+    const branch = [lead.convention, lead.partner, lead.subchannel].map(value => {
+      const label = String(value || '').trim();
+      return label.match(/\(([^()]+)\)\s*$/)?.[1]?.trim() || (/^studio casapulla$/i.test(label) ? 'Casapulla' : '');
+    }).find(value => value && !/^network$/i.test(value)) || professionecasa[1] || '';
     const label = /^san\s*nicola(?:\s*la\s*strada)?$/i.test(branch) ? 'San Nicola' : title(branch);
     return label ? `Professionecasa ${label}` : 'Professionecasa';
   }

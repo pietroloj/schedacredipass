@@ -102,9 +102,9 @@ test('la conferma collega lead e scheda insieme e rifiuta una seconda associazio
     practice: {get: () => snapshot('p1', practice)},
   };
   const db = {
-    collection: () => ({
+    collection: name => ({
       doc: () => refs.lead,
-      where: () => ({get: async () => ({docs: [refs.lead.get()]})}),
+      where: () => ({get: async () => ({docs: name === 'pratiche_mutuo' ? [] : [refs.lead.get()]})}),
     }),
     runTransaction: async handler => {
       const updates = [];
@@ -127,7 +127,7 @@ test('la conferma collega lead e scheda insieme e rifiuta una seconda associazio
         return {firestore: Object.assign(() => db, {FieldValue: {serverTimestamp: () => 'timestamp'}})};
       }
       if (name === './operational-security') {
-        return {staff: async () => ({ruolo: 'consulente'}), access: async () => ({ref: refs.practice})};
+        return {staff: async () => ({ruolo: 'consulente'}), access: async () => ({ref: refs.practice, data: () => practice})};
       }
       return localRequire(name);
     },

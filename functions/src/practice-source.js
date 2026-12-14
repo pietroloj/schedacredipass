@@ -1055,7 +1055,7 @@ const dashboardGestionaleDati =
             )),
       ]);
       const reconciliation = require('./lead-reconciliation');
-      const {day: periodDay} = require('./dashboard-period');
+      const {day: periodDay, consultationDay} = require('./dashboard-period');
       const {displaySource} = require('./lead-display');
       const {practiceProgress, practiceAttribution, sourceCategory, progressBySource} = require('./practice-progress');
       const romeDay = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Europe/Rome'});
@@ -1586,7 +1586,7 @@ const dashboardGestionaleDati =
           purpose: cleanText(practice.finalita, 120),
           bank: cleanText(practice.banca_nome || practice.banca, 120),
           bankReference: cleanText(practice.numero_pratica_banca, 120),
-          consultationDate: periodDay(practice.data_consulenza),
+          consultationDate: consultationDay(practice),
           createdDate: periodDay(practice.createdAt || practice.creato_il || practice.data_creazione),
           reminderDate: practice.stato_reminder_attivo ? periodDay(practice.stato_reminder_data) : '',
           linkedLeadDate: linkedLeadDates.get(practice.id) || '',
@@ -1609,7 +1609,7 @@ const dashboardGestionaleDati =
         practiceProgress: progressBySource(leadItems, practices, linkedSources),
         practiceProgressRecords: progressRecords,
         practiceProgressCoverage: {excludedUndated: periodExcludedUndated},
-        practiceStatusOptions: require('./practice-status-edit').labels,
+        practiceStatusOptions: require('./practice-status-labels'),
         leadAcquisition:{total:leadTotal,funnel:leadFunnel, sources:leadCounts, conversions:leadConversions, agencyPracticeCounts:leadAgencyCounts, items:leadItems.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))},
 
         /*
