@@ -43,6 +43,8 @@ function currentPracticeState(practice) {
 function lastStateDay(value) {
   const local = typeof value === 'string' && value.match(/^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2})?)?$/);
   if (local) return require('./dashboard-period').day(local[1]);
+  const short = typeof value === 'string' && value.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/);
+  if (short) return require('./dashboard-period').day(`${short[1]}/${short[2]}/20${short[3]}`);
   const timestamp = ms(value);
   return timestamp ? romeDay.format(new Date(timestamp)) : '';
 }
@@ -51,7 +53,7 @@ function contractLead(lead) {
   const state = lead.crmState ?? lead.rawState;
   if (normalizeState(state) !== 'stipulato') return null;
   if (lead.crmState != null) {
-    const latest = (lead.events || []).find(event => event.type === 'Cambio stato CRM');
+    const latest = (Array.isArray(lead.events) ? lead.events : []).find(event => event.type === 'Cambio stato CRM');
     const date = latest?.date?.split(',')[0].trim();
     if (date) return {stateDay: lastStateDay(date)};
     if (normalizeState(lead.rawState) !== 'stipulato') return {stateDay: ''};

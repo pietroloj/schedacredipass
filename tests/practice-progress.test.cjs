@@ -127,3 +127,11 @@ test('counts CT as stipulated and groups Credipass while retaining the original 
   assert.equal(displaySource({source:'Sito Credipass Cqs',subchannel:'Adv'},{raw:true}),'Sito Credipass Cqs / Adv');
   assert.equal(practiceAttribution({provenienza:{categoria:'web',canaleWeb:'Web App Credipass'}},new Map()).source,'Credipass');
 });
+
+test('a CRM CT uses the latest manual status date before the imported date', () => {
+  const {contractLead} = require('../functions/src/practice-progress');
+  assert.deepEqual(contractLead({crmState:'CT', rawState:'CT', credipassStatusAt:'2026-10-12T09:00:00',
+    events:[{type:'Nota interna',date:'15/12/26, 13:15'}, {type:'Cambio stato CRM',date:'14/12/26, 18:20'}]}),
+  {stateDay:'2026-12-14'});
+  assert.equal(contractLead({crmState:'PRA',rawState:'CT'}),null);
+});
