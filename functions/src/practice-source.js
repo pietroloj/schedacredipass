@@ -1144,9 +1144,13 @@ const dashboardGestionaleDati =
           }
           return currentPracticeState(practice) !== 'stipulato' || !covered(practice,practiceProgress(practice).stateDate);
         });
+        // Confirmed correspondence between the CRM lead and the Mutui export.
+        const sessaMortgage = rows.find(row => row.id === '337224');
         for (let index = contractOnly.length - 1; index >= 0; index--) {
           const item = contractOnly[index];
-          if (covered(item,item.crmContract.stateDay)) contractOnly.splice(index,1);
+          const isSessaDuplicate = item.crm_lead_id === '963817'
+            && sessaMortgage?.uid === item.consulente_uid;
+          if (isSessaDuplicate || covered(item,item.crmContract.stateDay)) contractOnly.splice(index,1);
         }
         mortgageOnly = entries.filter(item => !item.practice).map(({row,issue}) => ({
           id:'export-mutuo-' + row.id,
