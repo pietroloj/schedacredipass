@@ -18,7 +18,9 @@ function prepare(input, profiles) {
     const id = mortgageId(row.id);
     const status = clean(row.status).toUpperCase();
     const reference = norm(row.owner);
-    const matches = profiles.filter(profile => profile.active && profile.labels.includes(reference));
+    const ownerUid = clean(row.ownerUid);
+    const matches = profiles.filter(profile => profile.active && profile.labels.includes(reference)
+      && (!ownerUid || profile.uid === ownerUid));
     if (!id || ids.has(id) || !['CT','CT-L','CT-NL'].includes(status)
       || !exactDate(row.date) || row.date < start || row.date > end
       || !clean(row.name) || matches.length !== 1) {
