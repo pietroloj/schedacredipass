@@ -122,6 +122,9 @@ test('counts CT as stipulated and groups Credipass while retaining the original 
   const {currentPracticeState, practiceAttribution} = require('../functions/src/practice-progress');
   const {displaySource} = require('../functions/src/lead-display');
   assert.equal(currentPracticeState({stato_pratica:'CT'}),'stipulato');
+  for (const stato_pratica of ['CT-L', 'CT-NL', 'Pratica a contratto - CT-L', 'Pratica a contratto - CT-NL']) {
+    assert.equal(currentPracticeState({stato_pratica}),'stipulato');
+  }
   assert.equal(currentPracticeState({stato_pratica:'pre_stipula',stato:'CT'}),'pre_stipula');
   assert.equal(displaySource({source:'Sito Credipass Cqs',subchannel:'Adv'}),'Credipass');
   assert.equal(displaySource({source:'Sito Credipass Cqs',subchannel:'Adv'},{raw:true}),'Sito Credipass Cqs / Adv');

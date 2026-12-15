@@ -15,8 +15,10 @@ const stages = {
 };
 
 const stateAliases = {
-  ct:'stipulato', ref_ct:'stipulato', pratica_a_contratto:'stipulato',
-  pratica_a_contratto_ct:'stipulato', contratto_chiuso_ref_ct:'stipulato', stipulata:'stipulato', rogito_stipulato:'stipulato', atto_stipulato:'stipulato',
+  ct:'stipulato', ct_l:'stipulato', ct_nl:'stipulato', ref_ct:'stipulato',
+  pratica_a_contratto:'stipulato', pratica_a_contratto_ct:'stipulato',
+  pratica_a_contratto_ct_l:'stipulato', pratica_a_contratto_ct_nl:'stipulato',
+  contratto_chiuso_ref_ct:'stipulato', stipulata:'stipulato', rogito_stipulato:'stipulato', atto_stipulato:'stipulato',
   in_istruttoria:'istruttoria', in_istruttoria_banca:'valutazione_reddituale',
   in_attesa_documenti:'attesa_documenti', attesa_documentazione:'attesa_documenti',
   in_raccolta_documenti:'raccolta_documentale', in_raccolta_documentale:'raccolta_documentale',
