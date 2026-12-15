@@ -48,7 +48,7 @@ const moduleExports = {exports: {}};
 vm.runInNewContext(fs.readFileSync(sourceFile, 'utf8'), {
   require: name => {
     if (name === 'firebase-functions/v2/https') return {onCall: (_, handler) => handler};
-    if (name === 'firebase-admin') return {apps: [{}], firestore: () => ({collection: name => query(records[name])})};
+    if (name === 'firebase-admin') return {apps: [{}], firestore: () => ({collection: name => query(records[name] || {})})};
     return localRequire(name);
   },
   module: moduleExports,
@@ -193,5 +193,29 @@ test('CT appears once as stipulated in the period of the last state', async () =
     delete records.pratiche_mutuo.ct_test;
     delete records.crm_leads_2026.ct_test;
     delete records.crm_leads_2026.ct_only;
+  }
+});
+
+test('export Mutui prevale nel suo periodo, conta gli ID una volta e mantiene le altre annate', async () => {
+  records.pratiche_mutuo.matched = {consulente_uid:'one',id_mutuo:123456,cliente_nome_completo:'Mario Contratto',
+    stato_pratica:'stipulato',stato_pratica_aggiornato_il:'2026-10-09'};
+  records.pratiche_mutuo.overlap = {consulente_uid:'one',cliente_nome_completo:'Laura Contratto',
+    stato_pratica:'stipulato',stato_pratica_aggiornato_il:'2026-10-12'};
+  records.pratiche_mutuo.prior = {consulente_uid:'one',cliente_nome_completo:'Pratica precedente',
+    stato_pratica:'stipulato',stato_pratica_aggiornato_il:'2025-11-15'};
+  records.dashboard_mortgage_contract_exports = {'mutui-stipulati':{start:'2026-01-01',end:'2026-12-15',rows:[
+    {id:'123456',uid:'one',name:'Contratto M.',date:'2026-10-12',status:'CT-L'},
+    {id:'123457',uid:'one',name:'Contratto L.',date:'2026-10-12',status:'CT-NL'},
+  ]}};
+  try {
+    const result = await call('manager',{periodStart:'2026-10-12',periodEnd:'2026-10-12'});
+    assert.equal(result.stipulated,2);
+    assert.deepEqual(Array.from(result.practiceProgressRecords,r=>r.mortgageId),['123456','123457']);
+    assert.equal(result.practiceProgressRecords.find(r=>r.id==='matched').stateDate,'2026-10-12');
+    assert.equal(result.practiceProgressCoverage.mortgageCoverage.toReview,1);
+    assert.equal((await call('manager')).stipulated,3);
+  } finally {
+    delete records.dashboard_mortgage_contract_exports;
+    for (const key of ['matched','overlap','prior']) delete records.pratiche_mutuo[key];
   }
 });

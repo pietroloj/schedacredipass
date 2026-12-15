@@ -1124,6 +1124,46 @@ const dashboardGestionaleDati =
       });
       const leadPeriodPractices = periodStart
         ? require('./dashboard-period').filter(accessiblePractices,periodStart,periodEnd).practices : accessiblePractices;
+      const mortgageContracts = require('./mortgage-contracts');
+      const mortgageSnapshot = (await db.collection(mortgageContracts.collection).doc(mortgageContracts.snapshotId).get()).data();
+      let mortgageCoverage = null;
+      let mortgageOnly = [];
+      if (mortgageSnapshot?.rows?.length) {
+        const rows = mortgageSnapshot.rows.filter(row => role === 'admin' || leadOwnerUids.has(row.uid));
+        const owners = new Set(rows.map(row => row.uid));
+        const entries = mortgageContracts.reconcile({...mortgageSnapshot,rows}, accessiblePractices);
+        const exact = new Map(entries.filter(item => item.practice).map(item => [item.practice.id,item.row]));
+        const covered = (practice, stateDay) => mortgageContracts.inCoverage(mortgageSnapshot,owners,practice,stateDay);
+        practices = practices.filter(practice => {
+          const row = exact.get(practice.id);
+          if (row) {
+            practice.stato_pratica = 'stipulato';
+            practice.crmContract = {stateDay:row.date};
+            practice.exportMortgageId = row.id;
+            return true;
+          }
+          return currentPracticeState(practice) !== 'stipulato' || !covered(practice,practiceProgress(practice).stateDate);
+        });
+        for (let index = contractOnly.length - 1; index >= 0; index--) {
+          const item = contractOnly[index];
+          if (covered(item,item.crmContract.stateDay)) contractOnly.splice(index,1);
+        }
+        mortgageOnly = entries.filter(item => !item.practice).map(({row,issue}) => ({
+          id:'export-mutuo-' + row.id,
+          exportMortgageId:row.id,
+          mortgageReview:issue,
+          crmContractOnly:true,
+          crmContract:{stateDay:row.date},
+          cliente_nome_completo:row.name,
+          consulente_uid:row.uid,
+          stato_pratica:'stipulato',
+          banca:row.bank,
+          tipo_fonte_pratica:row.source ? 'WEB' : '',
+          provenienza:row.source ? {categoria:'web',canaleWeb:row.source} : undefined,
+        }));
+        mortgageCoverage = {start:mortgageSnapshot.start,end:mortgageSnapshot.end,
+          total:rows.length,toReview:mortgageOnly.length};
+      }
       if (periodStart || periodEnd) {
         try {
           const period = require('./dashboard-period');
@@ -1142,7 +1182,7 @@ const dashboardGestionaleDati =
           throw new HttpsError('invalid-argument', 'Seleziona un intervallo di date valido.');
         }
       }
-      const visibleContractOnly = contractOnly.filter(({crmContract:{stateDay}}) =>
+      const visibleContractOnly = [...contractOnly,...mortgageOnly].filter(({crmContract:{stateDay}}) =>
         !periodStart || (stateDay && stateDay >= periodStart && stateDay <= periodEnd));
       practices = [...practices, ...visibleContractOnly];
       const confirmedLinks = new Map([...matched.linked].flatMap(([index, practice]) => {
@@ -1639,6 +1679,8 @@ const dashboardGestionaleDati =
         return {
           id: practice.crmContractOnly ? null : practice.id,
           crmContractOnly: Boolean(practice.crmContractOnly),
+          mortgageId: practice.exportMortgageId || '',
+          mortgageReview: practice.mortgageReview || '',
           name: practiceDisplayName(practice),
           ...attribution, sourceKey: reconciliation.norm(attribution.source),
           consultantUid: reconciliation.owner(practice),
@@ -1652,7 +1694,7 @@ const dashboardGestionaleDati =
           linkedLeadDate: linkedLeadDates.get(practice.id) || '',
           linkedLeadId: cleanText(confirmedLinks.get(practice.id)?.crmId || practice.crm_lead_id, 300),
           amount: cleanText(practice.importo_richiesto, 80),
-          updated: periodDay(practice.stato_pratica_aggiornato_il),
+          updated: practice.crmContract?.stateDay || periodDay(practice.stato_pratica_aggiornato_il),
           verifiedLead: Boolean(practice.crmContractOnly || confirmedLinks.has(practice.id)),
           canUpdateFields: !practice.crmContractOnly && (role === 'admin' || Boolean(progressPermissions.cambia_stato)),
           originalSource: practiceAttribution(practice, new Map()).source === 'Provenienza da verificare'
@@ -1668,7 +1710,7 @@ const dashboardGestionaleDati =
         ok: true,
         practiceProgress: progressBySource(leadItems, practices, linkedSources),
         practiceProgressRecords: progressRecords,
-        practiceProgressCoverage: {excludedUndated: periodExcludedUndated},
+        practiceProgressCoverage: {excludedUndated: periodExcludedUndated, mortgageCoverage},
         practiceStatusOptions: require('./practice-status-labels'),
         leadAcquisition:{total:leadTotal,funnel:leadFunnel, sources:leadCounts, conversions:leadConversions, agencyPracticeCounts:leadAgencyCounts, items:leadItems.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))},
 

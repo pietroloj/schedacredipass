@@ -210,9 +210,39 @@ exports.importPracticeReport = onCall(options, async request => {
   if (caller.ruolo !== 'admin') {
     throw new HttpsError('permission-denied', 'Importazione riservata all’amministratore.');
   }
+  const db = admin.firestore();
+  if (request.data?.mode === 'mortgage-contracts') {
+    const contracts = require('./mortgage-contracts');
+    const [profiles, documents] = await Promise.all([
+      db.collection('consulenti').get(), db.collection('pratiche_mutuo').get(),
+    ]);
+    const activeProfiles = profiles.docs.map(doc => {
+      const p = doc.data();
+      return {uid:doc.id,active:p.attivo !== false,labels:[p.nome_completo,
+        [p.nome,p.cognome].filter(Boolean).join(' '),[p.cognome,p.nome].filter(Boolean).join(' ')].map(norm)};
+    });
+    let snapshot;
+    try {
+      snapshot = contracts.prepare(request.data, activeProfiles);
+    } catch (error) {
+      throw new HttpsError('invalid-argument', error.message);
+    }
+    const results = contracts.reconcile(snapshot, documents.docs.map(doc => ({...doc.data(), id:doc.id})))
+      .map(({row,practice,issue}) => ({id:row.id,status:row.status,date:row.date,name:row.name,linked:Boolean(practice),issue:issue || ''}));
+    if (request.data.apply === true) {
+      const ref = db.collection(contracts.collection).doc(contracts.snapshotId);
+      await db.runTransaction(async tx => {
+        const previous = (await tx.get(ref)).data();
+        if (previous && (previous.start !== snapshot.start || previous.end > snapshot.end)) {
+          throw new HttpsError('failed-precondition', 'Il periodo pubblicato non può essere sostituito da un periodo più breve o diverso.');
+        }
+        tx.set(ref, {...snapshot, importedBy:uid,importedAt:admin.firestore.FieldValue.serverTimestamp()});
+      });
+    }
+    return {results,applied:request.data.apply === true};
+  }
   const reconcile = request.data?.mode === 'reconcile';
   const rows = prepareRows(request.data?.rows);
-  const db = admin.firestore();
   const practices = db.collection('pratiche_mutuo');
   const leads = db.collection('crm_leads_2026');
   const profileSnap = await db.collection('consulenti').get();

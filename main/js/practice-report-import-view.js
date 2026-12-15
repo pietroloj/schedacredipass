@@ -10,6 +10,7 @@
     const audit = document.getElementById('practice-report-audit');
     let rows = [];
     let mode = '';
+    let mortgageExport;
     let lastResults = [];
     const applied = new Map();
     let approved = new Set();
@@ -19,6 +20,7 @@
       rows = [];
       lastResults = [];
       mode = '';
+      mortgageExport = undefined;
       applied.clear();
       audit.hidden = true;
       approved.clear();
@@ -55,6 +57,24 @@
       commit.textContent = `Applica ${Math.min(20, approved.size)} aggiornamenti`;
     }
 
+    function renderMortgageExport(response) {
+      const confirmed = response.results.filter(item => item.linked).length;
+      const total = response.results.length;
+      result.textContent = `${response.applied ? 'Conteggio aggiornato' : 'Verifica completata'} · ${total} ID Mutuo distinti · ${confirmed} associati per ID · ${total - confirmed} fascicoli da verificare`;
+      table.replaceChildren(...response.results.map(item => {
+        const tr = document.createElement('tr');
+        for (const value of [item.name, 'ID Mutuo ' + item.id, item.status, item.date.split('-').reverse().join('/'),
+          item.linked ? 'Fascicolo associato per ID' : item.issue]) {
+          const td = document.createElement('td');
+          td.textContent = value;
+          tr.append(td);
+        }
+        return tr;
+      }));
+      approved = new Set(response.applied ? [] : response.results.map(item => item.id));
+      commit.textContent = 'Aggiorna conteggio stipulate';
+    }
+
     async function run(action) {
       preview.disabled = true;
       commit.disabled = true;
@@ -76,6 +96,13 @@
       if (!input || input.size > 512000) throw Error('Seleziona il file del report, fino a 500 KB.');
       const parsed = JSON.parse(await input.text());
       rows = parsed.rows;
+      if (parsed.mode === 'mortgage-contracts') {
+        mode = parsed.mode;
+        mortgageExport = {mode,start:parsed.start,end:parsed.end,rows};
+        const response = await call(mortgageExport);
+        renderMortgageExport(response.data);
+        return;
+      }
       mode = parsed.mode === 'reconcile' ? 'reconcile' : '';
       const response = await call({rows, mode});
       render(response.data.results);
@@ -109,6 +136,12 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
     commit.onclick = () => run(async () => {
+      if (mode === 'mortgage-contracts' && mortgageExport) {
+        const response = await call({...mortgageExport,apply:true});
+        renderMortgageExport(response.data);
+        await reload();
+        return;
+      }
       const response = await call({rows, mode, selected: [...approved].slice(0, 20)});
       render(response.data.results);
       await reload();

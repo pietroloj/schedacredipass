@@ -51,6 +51,7 @@
         ['Importo richiesto', record.amount],
         [record.updatedIsImport ? 'Data registrazione nel gestionale' : 'Ultimo aggiornamento stato', date(record.updated)],
         ['Finalità', record.purpose], ['Banca', record.bank], ['Numero pratica in banca', record.bankReference],
+        ['ID Mutuo', record.mortgageId], ['Verifica fascicolo', record.mortgageReview],
       ].filter(([label, value]) => value || pending(record).some(([,field]) => field === label));
       const grid = node('dl', undefined, 'progress-record-fields');
       for (const [label, value] of fields) {
@@ -514,7 +515,7 @@
           || (value('link') === 'direct' && row.category === 'direct')
           || (value('link') === 'unlinked' && row.category !== 'direct' && !row.verifiedLead));
       const matching = records.filter(row => basic(row) && filterPractice(row)
-        && textMatches(row.name,row.bankReference,row.linkedLeadId));
+        && textMatches(row.name,row.bankReference,row.linkedLeadId,row.mortgageId));
       const portfolioDate = row => dateOf(row, row.current === 'stipulato' ? 'stateDate' : dateField);
       const portfolio = matching.filter(row => inPeriod(portfolioDate(row)));
       const constrainLeadPractice = ['referrer','state','bank','purpose'].some(id => value(id));
