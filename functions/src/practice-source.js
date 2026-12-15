@@ -1030,14 +1030,6 @@ const dashboardGestionaleDati =
       const periodStart = String(request.data?.periodStart || '');
       const periodEnd = String(request.data?.periodEnd || '');
       let periodExcludedUndated = 0;
-      if (periodStart || periodEnd) {
-        try {
-          const filtered = require('./dashboard-period').filter(practices, periodStart, periodEnd);
-          practices = filtered.practices;
-          periodExcludedUndated = filtered.excludedUndated;
-        } catch (_) { throw new HttpsError('invalid-argument', 'Seleziona un intervallo di date valido.'); }
-      }
-      const leadPeriodPractices = periodStart ? require('./dashboard-period').filter(accessiblePractices,periodStart,periodEnd).practices : accessiblePractices;
 
       const now =
         Date.now();
@@ -1057,7 +1049,7 @@ const dashboardGestionaleDati =
       const reconciliation = require('./lead-reconciliation');
       const {day: periodDay, consultationDay} = require('./dashboard-period');
       const {displaySource} = require('./lead-display');
-      const {practiceProgress, practiceAttribution, sourceCategory, progressBySource} = require('./practice-progress');
+      const {contractLead, currentPracticeState, practiceProgress, practiceAttribution, sourceCategory, progressBySource} = require('./practice-progress');
       const romeDay = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Europe/Rome'});
       const crmLeads = crmSnapshots.flatMap(snapshot => snapshot.docs.map(doc => {
         const lead = doc.data();
@@ -1070,7 +1062,11 @@ const dashboardGestionaleDati =
           name: lead.name,
           email: lead.email,
           phone: lead.phone,
+          crmId: doc.id,
           practiceLink: lead.practiceLink,
+          practiceReview: lead.practiceReview,
+          contract: contractLead(lead),
+          product: lead.product,
           convention: lead.convention,
           source: lead.source === '—' ? '' : lead.source,
           subchannel: lead.subchannel === '—' ? '' : lead.subchannel,
@@ -1088,9 +1084,72 @@ const dashboardGestionaleDati =
       const involvedProfiles=await Promise.all(involvedOwners.map(id=>db.collection('consulenti').doc(id).get()));
       const profileByUid=Object.fromEntries(involvedProfiles.map((snap,i)=>[involvedOwners[i],snap.data()||{}]));
       const matched = reconciliation.reconcile(accessibleLeads,accessiblePractices,profileByUid);
-      const linkedSources = new Map([...matched.linked].flatMap(([index, practice]) =>
-        reconciliation.confirmedPracticeId(accessibleLeads[index]) === practice.id
-          ? [[practice.id, displaySource(accessibleLeads[index])]] : []));
+      const contractOnly = [];
+      const handledContracts = new Set();
+      const practicesByLead = new Map();
+      for (const practice of accessiblePractices) {
+        if (!practice.crm_lead_id) continue;
+        const claims = practicesByLead.get(practice.crm_lead_id) || [];
+        claims.push(practice);
+        practicesByLead.set(practice.crm_lead_id, claims);
+      }
+      accessibleLeads.forEach((lead, index) => {
+        if (!lead.contract || !lead.crmId || handledContracts.has(lead.crmId)) return;
+        handledContracts.add(lead.crmId);
+        const claims = practicesByLead.get(lead.crmId) || [];
+        const match = matched.linked.get(index);
+        if (claims.length > 1 || (claims.length && match && claims[0].id !== match.id)) return;
+        const practice = claims[0] || match;
+        if (practice) {
+          if (currentPracticeState(practice) !== 'stipulato' || lead.contract.stateDay >= practiceProgress(practice).stateDate) {
+            practice.stato_pratica = 'stipulato';
+            practice.crmContract = lead.contract;
+          }
+          return;
+        }
+        // A claimed or ambiguous fascicolo must not become a second practice.
+        if (lead.practiceLink?.id || matched.ambiguousLeadIndices.has(index)
+          || accessiblePractices.some(item => item.crm_lead_id === lead.crmId
+            || reconciliation.identityMatches(lead, item).length)) return;
+        contractOnly.push({
+          id: 'crm-contract-' + lead.crmId,
+          crmContractOnly: true,
+          crm_lead_id: lead.crmId,
+          crmContract: lead.contract,
+          cliente_nome_completo: lead.name,
+          consulente_uid: lead.consultantUid,
+          stato_pratica: 'stipulato',
+          finalita: lead.product,
+        });
+      });
+      const leadPeriodPractices = periodStart
+        ? require('./dashboard-period').filter(accessiblePractices,periodStart,periodEnd).practices : accessiblePractices;
+      if (periodStart || periodEnd) {
+        try {
+          const period = require('./dashboard-period');
+          period.filter([], periodStart, periodEnd);
+          practices = practices.filter(practice => {
+            if (currentPracticeState(practice) !== 'stipulato') {
+              const filtered = period.filter([practice], periodStart, periodEnd);
+              periodExcludedUndated += filtered.excludedUndated;
+              return filtered.practices.length > 0;
+            }
+            const day = practiceProgress(practice).stateDate;
+            if (!day) periodExcludedUndated++;
+            return day && day >= periodStart && day <= periodEnd;
+          });
+        } catch (_) {
+          throw new HttpsError('invalid-argument', 'Seleziona un intervallo di date valido.');
+        }
+      }
+      const visibleContractOnly = contractOnly.filter(({crmContract:{stateDay}}) =>
+        !periodStart || (stateDay && stateDay >= periodStart && stateDay <= periodEnd));
+      practices = [...practices, ...visibleContractOnly];
+      const confirmedLinks = new Map([...matched.linked].flatMap(([index, practice]) => {
+        const lead = accessibleLeads[index];
+        return reconciliation.confirmedPracticeId(lead) === practice.id ? [[practice.id, lead]] : [];
+      }));
+      const linkedSources = new Map([...confirmedLinks].map(([id, lead]) => [id, displaySource(lead)]));
       const leadCounts = {};
       const leadItems = [];
       let leadTotal = 0;
@@ -1223,7 +1282,7 @@ const dashboardGestionaleDati =
             1;
         }
 
-        const isIncomplete =
+        const isIncomplete = !practice.crmContractOnly &&
           practiceDocsIncomplete(
             practice
           );
@@ -1578,7 +1637,8 @@ const dashboardGestionaleDati =
       const progressRecords = practices.map(practice => {
         const attribution = practiceAttribution(practice, linkedSources);
         return {
-          id: practice.id,
+          id: practice.crmContractOnly ? null : practice.id,
+          crmContractOnly: Boolean(practice.crmContractOnly),
           name: practiceDisplayName(practice),
           ...attribution, sourceKey: reconciliation.norm(attribution.source),
           consultantUid: reconciliation.owner(practice),
@@ -1590,16 +1650,16 @@ const dashboardGestionaleDati =
           createdDate: periodDay(practice.createdAt || practice.creato_il || practice.data_creazione),
           reminderDate: practice.stato_reminder_attivo ? periodDay(practice.stato_reminder_data) : '',
           linkedLeadDate: linkedLeadDates.get(practice.id) || '',
-          linkedLeadId: cleanText(practice.crm_lead_id, 300),
+          linkedLeadId: cleanText(confirmedLinks.get(practice.id)?.crmId || practice.crm_lead_id, 300),
           amount: cleanText(practice.importo_richiesto, 80),
           updated: periodDay(practice.stato_pratica_aggiornato_il),
-          verifiedLead: linkedSources.has(practice.id),
-          canUpdateFields: role === 'admin' || Boolean(progressPermissions.cambia_stato),
+          verifiedLead: Boolean(practice.crmContractOnly || confirmedLinks.has(practice.id)),
+          canUpdateFields: !practice.crmContractOnly && (role === 'admin' || Boolean(progressPermissions.cambia_stato)),
           originalSource: practiceAttribution(practice, new Map()).source === 'Provenienza da verificare'
             ? linkedOriginalSources.get(practice.id) || attribution.source
             : cleanText(practice.segnalatore_riferimento || practice.provenienza?.agenziaNome || practice.provenienza?.segnalatoDa || practice.provenienza?.canaleWeb || practice.provenienza?.altroDettaglio || attribution.source),
-          canUpdate: role === 'admin' || Boolean(progressPermissions.cambia_stato),
-          canLink: role === 'admin' || ((role === 'segreteria' && progressPermissions.cambia_stato) || (Boolean(progressPermissions.modifica_scheda_consulenza) && reconciliation.owner(practice) === uid)),
+          canUpdate: !practice.crmContractOnly && (role === 'admin' || Boolean(progressPermissions.cambia_stato)),
+          canLink: !practice.crmContractOnly && (role === 'admin' || ((role === 'segreteria' && progressPermissions.cambia_stato) || (Boolean(progressPermissions.modifica_scheda_consulenza) && reconciliation.owner(practice) === uid))),
           ...practiceProgress(practice),
         };
       });

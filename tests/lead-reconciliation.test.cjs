@@ -19,6 +19,18 @@ test('un collegamento confermato prevale su un omonimo e resta nel perimetro del
   assert.equal(r.confirmedPracticeId({...confirmed, email: 'changed@example.test'}), '');
 });
 
+test('più lead già confermati sullo stesso fascicolo contano una volta', () => {
+  const identity = {name: 'Maria Rossi'};
+  const lead = (id, day) => ({...identity, crmId: id,
+    received: new Date(day), practiceLink: {id: 'p', ...identity}});
+  const older = lead('old', '2026-01-01');
+  const newer = lead('new', '2026-02-01');
+  const practice = {id: 'p'};
+  assert.deepEqual([...r.reconcile([older, newer], [practice]).linked.keys()], [1]);
+  assert.deepEqual([...r.reconcile([older, newer], [{...practice, crm_lead_id: 'old'}]).linked.keys()], [0]);
+  assert.equal(r.confirmedPracticeId({...newer, practiceReview: true}), '');
+});
+
 test('la sede Professionecasa usa la convenzione e conserva le provenienze senza sede', () => {
   const {displaySource} = require('../functions/src/lead-display');
   assert.equal(displaySource({source: 'PROFESSIONECASA', convention: 'FEOLA MARCO SRL (SanNicolaLaStrada)'}), 'Professionecasa San Nicola');

@@ -15,7 +15,8 @@ const stages = {
 };
 
 const stateAliases = {
-  ct:'stipulato', stipulata:'stipulato', rogito_stipulato:'stipulato', atto_stipulato:'stipulato',
+  ct:'stipulato', ref_ct:'stipulato', pratica_a_contratto:'stipulato',
+  pratica_a_contratto_ct:'stipulato', contratto_chiuso_ref_ct:'stipulato', stipulata:'stipulato', rogito_stipulato:'stipulato', atto_stipulato:'stipulato',
   in_istruttoria:'istruttoria', in_istruttoria_banca:'valutazione_reddituale',
   in_attesa_documenti:'attesa_documenti', attesa_documentazione:'attesa_documenti',
   in_raccolta_documenti:'raccolta_documentale', in_raccolta_documentale:'raccolta_documentale',
@@ -39,9 +40,29 @@ function currentPracticeState(practice) {
   return fields.some(value => normalizeState(value)) ? 'da_verificare' : 'da_istruire';
 }
 
+function lastStateDay(value) {
+  const local = typeof value === 'string' && value.match(/^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2})?)?$/);
+  if (local) return require('./dashboard-period').day(local[1]);
+  const timestamp = ms(value);
+  return timestamp ? romeDay.format(new Date(timestamp)) : '';
+}
+
+function contractLead(lead) {
+  const state = lead.crmState ?? lead.rawState;
+  if (normalizeState(state) !== 'stipulato') return null;
+  if (lead.crmState != null) {
+    const latest = (lead.events || []).find(event => event.type === 'Cambio stato CRM');
+    const date = latest?.date?.split(',')[0].trim();
+    if (date) return {stateDay: lastStateDay(date)};
+    if (normalizeState(lead.rawState) !== 'stipulato') return {stateDay: ''};
+  }
+  return {stateDay: lastStateDay(lead.credipassStatusAt)};
+}
+
 function practiceProgress(practice) {
   const current = currentPracticeState(practice);
   const events = Array.isArray(practice.attivita_interne) ? practice.attivita_interne : [];
+  const contractDate = practice.crmContract ? practice.crmContract.stateDay : undefined;
   const evidence = new Set([current, ...events.map(event =>
     normalizeState(event?.stato || event?.meta?.stato)
   )]);
@@ -61,17 +82,22 @@ function practiceProgress(practice) {
   if (!isReportState && (!practice.report_origin || (importedAt && updatedAt > importedAt && !updatedIsImport))) {
     datedStates.push([current, updatedAt]);
   }
+  const stateDate = contractDate ?? (!isReportState && !updatedIsImport && updatedAt
+    && (!practice.report_origin || importedAt) && current !== 'da_verificare'
+    ? romeDay.format(new Date(updatedAt)) : '');
   const firstReached = Object.fromEntries(Object.entries(stages).flatMap(([key, states]) => {
     const dates = datedStates.filter(([state, date]) => date && states.includes(state)).map(([, date]) => date);
+    if (key === 'stipulated' && current === 'stipulato') {
+      return stateDate ? [[key, stateDate.slice(0,7)]] : [];
+    }
     return dates.length ? [[key, romeCalendar.format(new Date(Math.min(...dates)))]] : [];
   }));
   return {
     consultation: Boolean(consultationDay(practice) || practice.ultimo_aggiornamento_scheda
       || practice.scheda_consulenza_pdf_path || practice.scheda_consulenza_pdf_url),
     started,
-    updatedIsImport,
-    stateDate: !isReportState && !updatedIsImport && updatedAt && (!practice.report_origin || importedAt)
-      && current !== 'da_verificare' ? romeDay.format(new Date(updatedAt)) : '',
+    updatedIsImport: contractDate === undefined && updatedIsImport,
+    stateDate,
     firstReached,
     current: current || 'da_verificare',
     reached: Object.keys(stages).filter(stage => stages[stage].some(state => evidence.has(state))),
@@ -185,4 +211,4 @@ function progressBySource(leadItems, portfolio, linkedSources) {
   }));
 }
 
-module.exports = {currentPracticeState, normalizeState, practiceProgress, practiceAttribution, sourceCategory, progressBySource};
+module.exports = {contractLead, lastStateDay, currentPracticeState, normalizeState, practiceProgress, practiceAttribution, sourceCategory, progressBySource};

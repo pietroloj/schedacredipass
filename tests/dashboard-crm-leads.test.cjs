@@ -171,3 +171,27 @@ test('il riallineamento esplicito corregge i richiami precedenti e rispetta la p
   assert.equal(merge(updated, {...incoming, when: '', order: null}, owner, '11/12/2026', true).patch.order, null);
   assert.equal(merge(updated, {...incoming, changedAt: '2026-11-30T00:00:00'}, owner, '11/12/2026', true).kind, 'stale');
 });
+
+test('CT appears once as stipulated in the period of the last state', async () => {
+  const identity = {name: 'Mario Contratto', email: 'person@example.test'};
+  records.pratiche_mutuo.ct_test = {consulente_uid: 'one', cliente_nome_completo: identity.name,
+    cliente_email: identity.email, data_consulenza: '01/08/2026', stato_pratica: 'caricato_banca'};
+  records.crm_leads_2026.ct_test = {...identity, owner_uid: 'one', rawState: 'CT',
+    credipassStatusAt: '2026-10-12T09:00:00', practiceLink: {id: 'ct_test', ...identity}};
+  records.crm_leads_2026.ct_only = {owner_uid: 'one', name: 'Laura Contratto', rawState: 'Pratica a contratto - CT',
+    credipassStatusAt: '2026-10-12T16:00:00'};
+  try {
+    const forDay = day => call('manager', {periodStart: day, periodEnd: day});
+    const result = await forDay('2026-10-12');
+    assert.equal(result.stipulated, 2);
+    const practice = result.practiceProgressRecords.find(item => item.id === 'ct_test');
+    assert.equal(practice.current, 'stipulato');
+    assert.equal(practice.stateDate, '2026-10-12');
+    assert.equal(practice.consultationDate, '2026-08-01');
+    assert.equal((await forDay('2026-08-01')).stipulated, 0);
+  } finally {
+    delete records.pratiche_mutuo.ct_test;
+    delete records.crm_leads_2026.ct_test;
+    delete records.crm_leads_2026.ct_only;
+  }
+});

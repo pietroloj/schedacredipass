@@ -26,7 +26,7 @@
   const completeness = [
     ['Stato da verificare', 'Stato', row => row.current === 'da_verificare'],
     ['Provenienza da verificare', 'Provenienza', row => row.category === 'unknown'],
-    ['Data consulenza mancante', 'Data consulenza', row => !row.consultationDate],
+    ['Data consulenza mancante', 'Data consulenza', row => !row.crmContractOnly && !row.consultationDate],
     ['Lead da associare o verificare', 'Lead CRM', row => row.category !== 'direct' && !row.verifiedLead],
   ];
   const pending = row => row.id ? completeness.filter(([, , missing]) => missing(row)) : [];
@@ -515,7 +515,8 @@
           || (value('link') === 'unlinked' && row.category !== 'direct' && !row.verifiedLead));
       const matching = records.filter(row => basic(row) && filterPractice(row)
         && textMatches(row.name,row.bankReference,row.linkedLeadId));
-      const portfolio = matching.filter(row => inPeriod(dateOf(row,dateField)));
+      const portfolioDate = row => dateOf(row, row.current === 'stipulato' ? 'stateDate' : dateField);
+      const portfolio = matching.filter(row => inPeriod(portfolioDate(row)));
       const constrainLeadPractice = ['referrer','state','bank','purpose'].some(id => value(id));
       const leads = allLeads.filter(row => {
         const practice = row.confirmedLink ? details.get(row.practiceId) : null;
@@ -547,7 +548,7 @@
         .filter(id => value(id)).map(id => get('progress-' + id).selectedOptions[0].textContent);
       const period = start || end ? [start && 'Dal ' + date(start),end && 'al ' + date(end)].filter(Boolean).join(' ') : 'Tutte le date';
       const scope = [period,...activeLabels,value('search')].filter(Boolean).join(' · ');
-      get('progress-status').textContent = period + (start || end ? ' · I contatori di arrivi e consulenze usano le rispettive date' : '');
+      get('progress-status').textContent = period + (start || end ? ' · Le stipulate usano la data dell’ultimo stato' : '');
       get('progress-content').hidden = false;
       get('progress-kpis').replaceChildren(...kpis.map(([label,rows]) => {
         const button = node('button');
@@ -565,7 +566,7 @@
         return 'Fascicoli collegati';
       });
       else if (chosen === 'monthly' || chosen === 'monthly-leads') {
-        const month = row => (chosen === 'monthly-leads' ? row.date : dateOf(row,dateField))?.slice(0,7) || '';
+        const month = row => (chosen === 'monthly-leads' ? row.date : portfolioDate(row))?.slice(0,7) || '';
         segments = partition(chosen === 'monthly-leads' ? leads : portfolio, month).sort((a,b) => b.label.localeCompare(a.label)).map(segment => ({
           ...segment,label:segment.label ? monthFormat.format(new Date(segment.label + '-01T12:00:00Z')) : 'Data da verificare',
         }));
@@ -578,7 +579,7 @@
       if (format === 'donut') donut(get('progress-chart'),segments,scope,['funnel','monthly-leads'].includes(chosen) ? 'lead' : 'fascicoli',api);
       else tableOrBars(get('progress-chart'),segments,scope,api,format === 'bars');
       const audit = completeness.map(([label,,missing]) => [label,portfolio.filter(missing)]);
-      if (start || end) audit.push(['Fuori filtro perché senza data',matching.filter(row => !dateOf(row,dateField))]);
+      if (start || end) audit.push(['Fuori filtro perché senza data',matching.filter(row => !portfolioDate(row))]);
       const auditList = node('ul',undefined,'progress-coverage-list');
       for (const [label,rows] of audit) {
         const item = node('li');

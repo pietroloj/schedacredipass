@@ -38,7 +38,7 @@ function identityMatches(lead, practice) {
 }
 function confirmedPracticeId(lead) {
   const link = lead.practiceLink;
-  return link?.id && ['name', 'email', 'phone'].every(key => (lead[key] ?? '') === (link[key] ?? '')) ? link.id : '';
+  return !lead.practiceReview && link?.id && ['name', 'email', 'phone'].every(key => (lead[key] ?? '') === (link[key] ?? '')) ? link.id : '';
 }
 const startedStates = new Set([
   'attesa_documenti', 'in_verifica', 'istruttoria', 'in_istruttoria', 'integrazione_documenti',
@@ -55,7 +55,22 @@ function practiceStarted(practice) {
 function reconcile(leads, practices, profiles = {}) {
   const practicesById = new Map(practices.map(practice => [practice.id, practice]));
   const confirmedIds = leads.map(confirmedPracticeId);
-  const reserved = new Set(confirmedIds.filter(Boolean));
+  const preferredConfirmed = new Map();
+  confirmedIds.forEach((id, index) => {
+    const practice = practicesById.get(id);
+    if (!practice) return;
+    const previous = preferredConfirmed.get(id);
+    const lead = leads[index];
+    const current = leads[previous];
+    const savedId = practice.crm_lead_id;
+    const isSaved = candidate => Boolean(savedId && (candidate?.crmId || candidate?.leadId) === savedId);
+    if (!current || (isSaved(lead) && !isSaved(current))
+      || (isSaved(lead) === isSaved(current)
+        && (lead.received?.getTime?.() || 0) > (current.received?.getTime?.() || 0))) {
+      preferredConfirmed.set(id, index);
+    }
+  });
+  const reserved = new Set(preferredConfirmed.keys());
   const identities = [new Map(), new Map(), new Map()];
   for (const practice of practices) {
     if (reserved.has(practice.id)) continue;
@@ -68,7 +83,8 @@ function reconcile(leads, practices, profiles = {}) {
     });
   }
   const possible = leads.map((lead, index) => {
-    if (confirmedIds[index]) return [practicesById.get(confirmedIds[index])].filter(Boolean);
+    if (confirmedIds[index]) return preferredConfirmed.get(confirmedIds[index]) === index
+      ? [practicesById.get(confirmedIds[index])] : [];
     const uid = String(lead.consultantUid || '');
     if (!uid) return [];
     const candidates = new Set(leadIdentity(lead).flatMap((value, index) => identities[index].get(value) || []));
