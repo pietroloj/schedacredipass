@@ -345,8 +345,15 @@ td strong{color:var(--navy)}
     </div>
 
     <div class="card">
-      <h2>Tempi medi pratica</h2><p>Calcolati solo sui passaggi con date disponibili.</p>
-      <div class="metric-list"><div class="metric"><small>Avvio → raccolta documenti</small><strong id="tCollection">—</strong></div><div class="metric"><small>Raccolta → verifica</small><strong id="tReview">—</strong></div><div class="metric"><small>Verifica → caricamento banca</small><strong id="tBank">—</strong></div><div class="metric"><small>Pre-stipula → stipula</small><strong id="tStipulation">—</strong></div></div>
+      <h2>Tempi dalla consulenza e tra gli stati</h2>
+      <p>Medie dei passaggi consecutivi documentati, una volta per pratica.</p>
+      <p id="transitionCoverage" role="status"></p>
+      <label for="transitionFrom">Stato di partenza</label>
+      <select id="transitionFrom"><option value="">Tutti gli stati</option></select>
+      <table>
+        <thead><tr><th>Da</th><th>A</th><th>Giorni medi</th><th>Pratiche</th></tr></thead>
+        <tbody id="transitionRows"></tbody>
+      </table>
     </div>
     <div class="card"><h2>Qualità operativa</h2><div class="metric-list"><div class="metric"><small>Reminder documentali attivi</small><strong id="qReminders">—</strong></div><div class="metric"><small>Pratiche ferme oltre 7 giorni</small><strong id="qStale">—</strong></div><div class="metric"><small>Documentazione incompleta</small><strong id="qIncomplete">—</strong></div><div class="metric"><small>Pratiche nel perimetro</small><strong id="qTotal">—</strong></div></div></div>
 
@@ -560,6 +567,40 @@ function stateSum(
     );
 }
 
+
+function renderTransitionTimes(metrics) {
+  const filter = document.getElementById('transitionFrom');
+  const body = document.getElementById('transitionRows');
+  const title = state => state === 'consulenza' ? 'Consulenza' : humanState(state);
+  const items = (metrics.transitions || []).slice().sort((a,b) =>
+    Number(b.from === 'consulenza') - Number(a.from === 'consulenza')
+    || title(a.from).localeCompare(title(b.from), 'it') || b.count - a.count);
+  const previous = filter.value;
+  filter.replaceChildren(new Option('Tutti gli stati', ''),
+    ...[...new Set(items.map(item => item.from))].map(state => new Option(title(state), state)));
+  filter.value = [...filter.options].some(option => option.value === previous) ? previous : '';
+  document.getElementById('transitionCoverage').textContent =
+    metrics.datedConsultations === undefined ? 'Dati dei passaggi non disponibili.' :
+      metrics.consultationsWithNextState + ' su ' + metrics.datedConsultations
+        + ' consulenze con data hanno uno stato successivo documentato.';
+  const render = () => {
+    body.replaceChildren();
+    for (const item of items.filter(item => !filter.value || item.from === filter.value)) {
+      const row = body.insertRow();
+      for (const value of [title(item.from), title(item.to),
+        item.days.toLocaleString('it-IT', {maximumFractionDigits:1}), item.count]) {
+        row.insertCell().textContent = value;
+      }
+    }
+    if (!body.rows.length) {
+      const cell = body.insertRow().insertCell();
+      cell.colSpan = 4;
+      cell.textContent = 'Nessun passaggio con entrambe le date nel periodo selezionato.';
+    }
+  };
+  filter.onchange = render;
+  render();
+}
 
 function humanState(value) {
   if(CredipassStates[value])return CredipassStates[value].label;
@@ -1187,7 +1228,9 @@ function renderDashboard() {
     </div>
   `;
 
-  const metrics=d.operationalMetrics||{};for(const [id,key] of [['tCollection','collection'],['tReview','review'],['tBank','bank'],['tStipulation','stipulation']]){const v=metrics.intervals?.[key];document.getElementById(id).textContent=v?.count ? `${v.days.toLocaleString('it-IT',{maximumFractionDigits:1})} giorni (${v.count})` : 'Dati insufficienti';}document.getElementById('qReminders').textContent=metrics.reminders??'Non disponibile';document.getElementById('qStale').textContent=d.staleOver7Days||0;document.getElementById('qIncomplete').textContent=d.incompleteDocs||0;document.getElementById('qTotal').textContent=total;
+  const metrics=d.operationalMetrics||{};
+  renderTransitionTimes(metrics);
+  document.getElementById('qReminders').textContent=metrics.reminders??'Non disponibile';document.getElementById('qStale').textContent=d.staleOver7Days||0;document.getElementById('qIncomplete').textContent=d.incompleteDocs||0;document.getElementById('qTotal').textContent=total;
   renderStates();
   renderSources();
   renderConsultants();
