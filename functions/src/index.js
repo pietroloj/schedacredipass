@@ -3597,6 +3597,7 @@ exports.forgetClientDevice = operationalSecurity.forgetClientDevice;
 exports.importaLeadCredipass2026 = require("./crm-lead-import").importaLeadCredipass2026;
 
 const leadAssociation = require('./lead-association');
+exports.createConsultationFromLead = leadAssociation.createConsultationFromLead;
 exports.findConsultationLead = leadAssociation.findConsultationLead;
 exports.linkConsultationLead = leadAssociation.linkConsultationLead;
 exports.createLeadFromConsultation = leadAssociation.createLeadFromConsultation;

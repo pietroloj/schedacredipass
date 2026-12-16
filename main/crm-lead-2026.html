@@ -100,6 +100,7 @@ main{display:block;width:min(1420px,94vw)}
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-functions.js"></script>
 <script src="/main/config/firebase.js"></script>
 <script src="/main/auth-guard.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -241,7 +242,7 @@ function render(){
  renderRecalls();
  $('review-count').textContent='('+leads.filter(needsReview).length+')';
  const query=$('search').value.trim().toLowerCase(),filter=$('filter').value;
- const all=leads.filter(l=>[l.name,l.source,l.owner,l.receivedBy,l.phone,l.email,l.external,l.rawState,states[l.state][0]].join(' ').toLowerCase().includes(query)||(/^[+0-9 ().-]+$/.test(query)&&/\d/.test(query)&&l.phone.replace(/\D/g,'').includes(query.replace(/\D/g,''))));
+ const all=leads.filter(l=>[l.id,l.name,l.source,l.owner,l.receivedBy,l.phone,l.email,l.external,l.rawState,states[l.state][0]].join(' ').toLowerCase().includes(query)||(/^[+0-9 ().-]+$/.test(query)&&/\d/.test(query)&&l.phone.replace(/\D/g,'').includes(query.replace(/\D/g,''))));
  let items=all.filter(l=>filter===''||l.state===Number(filter));
  if($('review-only').checked)items=items.filter(needsReview);
  const total=items.length;
@@ -336,14 +337,30 @@ function needsReview(lead){
 }
 function linkedFascicolo(lead){
  if(needsReview(lead))return '<p class="muted review-label">Possibile corrispondenza da verificare.</p><div id="practice-access"></div>';
- return currentPracticeLink(lead)?'<div class="contact-actions" id="practice-access"></div>':'';
+ return currentPracticeLink(lead)||editPermissions.create?'<div class="contact-actions" id="practice-access"></div>':'';
 }
 async function verifyFascicoloAccess(lead){
  const review=needsReview(lead);
  const candidate=review&&editPermissions.confirm&&lead.practiceCandidate?.leadName===lead.name?lead.practiceCandidate:null;
  const link=review?candidate:currentPracticeLink(lead);
- if(!link)return;
  const container=$('practice-access');
+ if(!link){
+  if(review||!editPermissions.create||!container)return;
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent='Crea scheda consulenza associata';
+  const feedback=document.createElement('p');
+  feedback.setAttribute('role','status');
+  button.onclick=async()=>{
+   button.disabled=true;
+   try{
+    const reply=await firebase.app().functions('us-central1').httpsCallable('createConsultationFromLead')({leadId:lead.id});
+    location.href='scheda-pratica.html?id='+encodeURIComponent(reply.data.practiceId);
+   }catch(error){feedback.textContent=error.message||'Scheda non creata.';button.disabled=false;}
+  };
+  container.append(button,feedback);
+  return;
+ }
  try{
   const snapshot=await firebase.firestore().collection('pratiche_mutuo').doc(link.id).get({source:'server'});
   if(!container.isConnected||!snapshot.exists)return;
@@ -741,7 +758,7 @@ async function loadLeads(initial=true){
  $('import-open').hidden=!['consulente','responsabile','segreteria'].includes(profile.ruolo);
  $('import-recall-option').hidden=profile.permessi?.gestisce_reminder===false;
  $('import-recalls').checked=false;
- editPermissions={note:profile.permessi?.modifica_timeline!==false,confirm:['responsabile','segreteria'].includes(profile.ruolo),state:profile.permessi?.cambia_stato!==false,recall:profile.permessi?.gestisce_reminder!==false};
+ editPermissions={create:profile.permessi?.crea_pratiche!==false,note:profile.permessi?.modifica_timeline!==false,confirm:['responsabile','segreteria'].includes(profile.ruolo),state:profile.permessi?.cambia_stato!==false,recall:profile.permessi?.gestisce_reminder!==false};
  const ids=leadOwnerIds(user,profile);
  setManualLeadPeople(db,ids,user,profile);
  const docs=await readScopedLeads(db,ids);
@@ -757,7 +774,9 @@ async function loadLeads(initial=true){
  const filterBefore=$('filter').value;
  $('filter').innerHTML='<option value="">Tutti gli stati</option>'+stateOptions();
  $('filter').value=filterBefore;
- selected=leads[0]?.id;
+ const linkedId=new URLSearchParams(location.search).get('leadId');
+ if(linkedId)$('search').value=linkedId;
+ selected=leads.find(l=>l.id===linkedId)?.id || leads[0]?.id;
  page=0;
  render();
 }

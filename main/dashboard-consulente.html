@@ -1715,7 +1715,7 @@ document.addEventListener(
         </div>
     </div>
 
-<nav id="practice-navigation" style="display:flex;gap:12px;flex-wrap:wrap;padding:16px"><button type="button" onclick="history.back()">← Indietro</button><a href="/main/ricerca-clienti.html">Archivio</a><a id="consultation-link">Scheda consulenza</a><a id="complete-pdf-link">Scarica scheda PDF</a><button type="button" id="practice-create-lead" hidden>Crea lead da questo fascicolo</button><span id="practice-create-lead-feedback" role="status"></span><button type="button" id="client-access-link">Genera link cliente riservato</button><input id="client-access-output" readonly hidden aria-label="Link cliente valido sette giorni" style="width:100%"></nav>
+<nav id="practice-navigation" style="display:flex;gap:12px;flex-wrap:wrap;padding:16px"><button type="button" onclick="history.back()">← Indietro</button><a href="/main/ricerca-clienti.html">Archivio</a><a id="consultation-link">Scheda consulenza</a><a id="complete-pdf-link">Scarica scheda PDF</a><a id="practice-open-lead" hidden></a><button type="button" id="practice-create-lead" hidden>Crea lead da questo fascicolo</button><span id="practice-create-lead-feedback" role="status"></span><button type="button" id="client-access-link">Genera link cliente riservato</button><input id="client-access-output" readonly hidden aria-label="Link cliente valido sette giorni" style="width:100%"></nav>
     <div class="practice-status-panel" id="practiceStatusPanel">
         <div class="practice-status-top">
             <div class="practice-status-title">
@@ -6061,6 +6061,14 @@ Cordiali saluti`
                     return;
                 }
 
+                const showCrmLead = leadId => {
+                    if (!leadId) return;
+                    const link = document.getElementById("practice-open-lead");
+                    link.href = "crm-lead-2026.html?leadId=" + encodeURIComponent(leadId);
+                    link.textContent = "Lead CRM associato · " + leadId;
+                    link.hidden = false;
+                };
+                showCrmLead(accessSnap.data()?.crm_lead_id);
                 const createLeadButton = document.getElementById("practice-create-lead");
                 const leadFeedback = document.getElementById("practice-create-lead-feedback");
                 const me = firebase.auth().currentUser;
@@ -6077,6 +6085,7 @@ Cordiali saluti`
                                 leadFeedback.textContent = result.data.created
                                     ? "Lead creato e collegato al fascicolo."
                                     : "Lead esistente collegato al fascicolo.";
+                                showCrmLead(result.data.leadId);
                                 createLeadButton.hidden = true;
                             } catch (error) {
                                 leadFeedback.textContent = error.message || "Lead non creato.";

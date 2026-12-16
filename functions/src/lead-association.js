@@ -174,3 +174,55 @@ exports.createLeadFromConsultation = onCall(options, async request => {
     return {created: true, leadId: newRef.id};
   });
 });
+
+exports.createConsultationFromLead = onCall(options, async request => {
+  const {leadId} = request.data || {};
+  if (!validId(leadId)) throw new HttpsError('invalid-argument', 'Lead non valido.');
+  const profile = await staff(request, 'crea_pratiche');
+  const uid = request.auth.uid;
+  const leadRef = db.collection('crm_leads_2026').doc(leadId);
+  const practices = db.collection('pratiche_mutuo');
+  const newRef = practices.doc();
+  return db.runTransaction(async tx => {
+    const lead = (await tx.get(leadRef)).data();
+    const ownerUid = lead?.owner_uid;
+    if (!lead || !validId(ownerUid) || (profile.ruolo !== 'admin' && !leadOwners(profile, uid).has(ownerUid))) {
+      throw new HttpsError('permission-denied', 'Lead non disponibile per questo account.');
+    }
+    const name = String(lead.name || '').trim().slice(0,160);
+    if (!name) throw new HttpsError('failed-precondition', 'Inserisci il nominativo del lead.');
+    const knownId = confirmedPracticeId(lead);
+    const claims = await tx.get(practices.where('crm_lead_id', '==', leadId));
+    if (knownId && claims.docs.every(doc => doc.id === knownId)) {
+      const known = await tx.get(practices.doc(knownId));
+      if (known.exists && owner(known.data()) === ownerUid && (!known.data().crm_lead_id || known.data().crm_lead_id === leadId)) {
+        if (!known.data().crm_lead_id) tx.update(known.ref,{crm_lead_id:leadId});
+        return {practiceId:knownId,created:false};
+      }
+    }
+    if (lead.practiceLink?.id || lead.practiceReview || claims.size > 1) {
+      throw new HttpsError('failed-precondition', 'Verifica il collegamento esistente prima di creare una scheda.');
+    }
+    const sameOwner = await tx.get(practices.where('consulente_uid', '==', ownerUid));
+    const duplicates = sameOwner.docs.filter(doc => identityMatches(lead,doc.data()).length);
+    if (!claims.size && duplicates.length) {
+      throw new HttpsError('failed-precondition', 'Esiste un fascicolo candidato. Aprilo dall’archivio e associa il lead esistente.');
+    }
+    const existing = claims.docs[0];
+    if (existing && owner(existing.data()) !== ownerUid) {
+      throw new HttpsError('failed-precondition', 'Il lead risulta già associato a un fascicolo da verificare.');
+    }
+    const ref = existing?.ref || newRef;
+    const timestamp = admin.firestore.FieldValue.serverTimestamp();
+    if (!existing) tx.create(ref, {
+      cliente_nome_completo:name, cliente_email:String(lead.email || '').trim(), cliente_cell:String(lead.phone || '').trim(),
+      consulente_uid:ownerUid, workspace_uid:ownerUid, crm_lead_id:leadId, stato_pratica:'da_istruire',
+      createdAt:timestamp, stato_pratica_aggiornato_il:timestamp, documentReminderAttivo:false,
+    });
+    tx.update(leadRef, {
+      practiceLink:{id:ref.id,name:lead.name || '',email:lead.email || '',phone:lead.phone || ''},
+      practiceReview:false,practiceConfirmedBy:uid,practiceConfirmedAt:timestamp,
+    });
+    return {practiceId:ref.id,created:!existing};
+  });
+});

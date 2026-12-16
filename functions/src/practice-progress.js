@@ -131,6 +131,7 @@ function summarizePractices(items) {
 
 function sourceCategory(label) {
   const source = norm(label);
+  if (/^santucci tik ?tok$/.test(source)) return 'referrer';
   if (!source || source.includes('da verificare')) return 'unknown';
   if (/^dirett[oa]( |$)/.test(source)) return 'direct';
   if (/^(professione ?casa|agenzia immobiliare)( |$)/.test(source)) return 'agency';
@@ -142,8 +143,9 @@ function practiceAttribution(practice, linkedSources) {
   const legacy = practice.provenienza || {};
   const agencySource = source => isCredipassSource(source)
     ? {source:'Credipass',category:'other',referrer:''} : {source,category:'agency',referrer:''};
+  const canonical = source => /^santucci tik ?tok$/.test(norm(source)) ? 'Santucci TikTok' : source;
   const type = String(practice.tipo_fonte_pratica || '').trim().toUpperCase();
-  const who = String(practice.segnalatore_riferimento || legacy.segnalatoDa || '').trim();
+  const who = canonical(String(practice.segnalatore_riferimento || legacy.segnalatoDa || '').trim());
   if (type === 'AGENZIA_IMMOBILIARE' || (!type && legacy.categoria === 'agenzia_immobiliare')) {
     return agencySource(String(practice.segnalatore_riferimento || legacy.agenziaNome || 'Agenzia non specificata').trim());
   }
@@ -161,7 +163,7 @@ function practiceAttribution(practice, linkedSources) {
     || 'Provenienza da verificare';
   if (isCredipassSource(source)) return {source:'Credipass', category:'other', referrer:''};
   const category = sourceCategory(source);
-  return {source, category:category === 'direct' && source !== confirmedSource ? 'unknown' : category, referrer:category === 'referrer' ? (who || source) : ''};
+  return {source:canonical(source), category:category === 'direct' && source !== confirmedSource ? 'unknown' : category, referrer:category === 'referrer' ? (who || source) : ''};
 }
 
 function practiceSource(practice, linkedSources) {

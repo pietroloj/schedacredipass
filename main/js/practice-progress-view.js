@@ -179,9 +179,10 @@
   }
 
   function groupOf(row) {
-    return (row.sourceKey || keyOf(row.source)).replace(/^professione casa(?= |$)/, 'professionecasa');
+    return keyOf(sourceName(row)).replace(/^professione casa(?= |$)/, 'professionecasa');
   }
   function sourceName(row) {
+    if (/^santucci tik ?tok$/.test(keyOf(row.source))) return 'Santucci TikTok';
     return String(row.source || '').replace(/^professione[ _-]*casa(?=\W|$)/i, 'Professionecasa');
   }
 
@@ -305,27 +306,31 @@
       picker.append(form,candidates);
       actions.append(picker);
     }
-    if (record.canUpdateFields && (!record.consultationDate || record.category === 'unknown')) {
+    if (record.canUpdateFields) {
       const form = node('form');
       const dateInput = node('input');
       dateInput.type = 'date';
       const type = node('select');
-      const source = node('input');
-      source.maxLength = 160;
+      const source = node('select');
       const dateLabel = node('label','Data consulenza *','progress-missing');
-      const typeLabel = node('label','Tipo di provenienza *','progress-missing');
+      const typeLabel = node('label','Tipo di provenienza',record.category === 'unknown' ? 'progress-missing' : undefined);
       const sourceLabel = node('label','Nome agenzia, segnalatore o canale');
-      const save = node('button','Salva dati mancanti','btn light');
+      const save = node('button','Salva dati fascicolo','btn light');
       type.append(new Option('Seleziona',''),new Option('Diretta','direct'),new Option('Agenzia immobiliare','agency'),
         new Option('Segnalatore','referrer'),new Option('Altro canale','other'));
       dateLabel.append(dateInput); typeLabel.append(type); sourceLabel.append(source);
       type.onchange = () => {
+        const previous = source.value;
+        const choices = api.sourceChoices?.get(type.value) || [];
+        source.replaceChildren(new Option('Seleziona',''), ...choices.map(label => new Option(label,label)));
+        if (choices.includes(previous)) source.value = previous;
+        else if (type.value === record.category && choices.includes(sourceName(record))) source.value = sourceName(record);
         sourceLabel.hidden = !type.value || type.value === 'direct';
         source.required = !sourceLabel.hidden;
       };
       type.onchange();
       if (!record.consultationDate) form.append(dateLabel);
-      if (record.category === 'unknown') form.append(typeLabel,sourceLabel);
+      form.append(typeLabel,sourceLabel);
       form.append(save);
       form.onsubmit = async event => {
         event.preventDefault();
@@ -462,15 +467,26 @@
   }
 
   function show(data, api) {
-    const records = data.practiceProgressRecords || [];
+    const records = (data.practiceProgressRecords || []).map(row => groupOf(row) === 'santucci tiktok'
+      ? {...row,source:'Santucci TikTok',referrer:'Santucci TikTok',category:'referrer'} : row);
     states = {
       ...Object.fromEntries(Object.entries(window.CredipassStates || {}).map(([key,state]) => [key,state.label])),
       ...data.practiceStatusOptions, da_verificare:'Stato da verificare',
     };
     const details = new Map(records.map(record => [record.id, record]));
     const allLeads = (data.leadAcquisition?.items || []).filter(lead => lead.matchStatus !== 'diretta')
-      .map(lead => ({...lead, category:lead.sourceCategory || 'other'}));
+      .map(lead => {
+        const practice = lead.confirmedLink && details.get(lead.practiceId);
+        const row = practice && practice.category !== 'unknown'
+          ? {...lead,source:practice.source,category:practice.category}
+          : {...lead,category:lead.sourceCategory || 'other'};
+        return groupOf(row) === 'santucci tiktok' ? {...row,category:'referrer'} : row;
+      });
     const all = [...records,...allLeads];
+    api.sourceChoices = new Map(['direct','agency','referrer','other'].map(category => [
+      category,[...new Set(all.filter(row => row.category === category).map(sourceName).filter(Boolean))]
+        .sort((a,b)=>a.localeCompare(b,'it')),
+    ]));
     const categories = {direct:'Dirette',agency:'Agenzie immobiliari',referrer:'Segnalatori',other:'Altri canali',unknown:'Da verificare'};
     const inventory = new Map();
     for (const [kind,list] of [['Fascicoli',records],['Lead',allLeads]]) for (const row of list) {
@@ -526,7 +542,7 @@
           && (!constrainLeadPractice || (practice && filterPractice(practice)));
       }).map(row => {
         const practice = row.confirmedLink ? details.get(row.practiceId) : null;
-        return practice ? {...practice,date:row.date,confirmedLink:true,progress:row.progress,leadName:row.name,leadSource:row.source} : row;
+        return practice ? {...practice,source:row.source,category:row.category,leadId:row.leadId,date:row.date,confirmedLink:true,progress:row.progress,leadName:row.name,leadSource:row.source} : row;
       });
       const arrivals = matching.filter(row => dateOf(row,'arrival') && inPeriod(dateOf(row,'arrival')));
       const consults = matching.filter(row => row.consultation && inPeriod(row.consultationDate));
@@ -577,6 +593,37 @@
         segments = partition(portfolio,read[chosen]);
       }
       get('progress-chart-heading').textContent = title;
+      const sourceSummary = get('progress-source-summary');
+      sourceSummary.hidden = chosen !== 'source';
+      if (chosen === 'source') {
+        const totals = new Map();
+        const include = (row,key) => {
+          const label = sourceName(row) || 'Da verificare';
+          const group = groupOf(row) || 'da verificare';
+          if (!totals.has(group)) totals.set(group,{label,leads:new Set(),converted:new Set(),direct:new Set(),review:new Set(),unique:new Set()});
+          if (key !== 'unique') totals.get(group)[key].add(key === 'leads' ? row.leadId || row : row.id || row.mortgageId || row);
+          const practiceId = row.confirmedLink ? row.practiceId || row.id : key !== 'leads' ? row.id : '';
+          totals.get(group).unique.add(practiceId ? 'practice:'+practiceId : key === 'leads' && row.leadId ? 'lead:'+row.leadId : row.mortgageId ? 'mortgage:'+row.mortgageId : row);
+        };
+        for (const row of leads) include(row,'leads');
+        for (const row of portfolio) {
+          include(row,'unique');
+          if (row.verifiedLead && !row.crmContractOnly && row.started) include(row,'converted');
+          else if (row.category === 'direct' && !row.verifiedLead) include(row,'direct');
+          else if (!row.verifiedLead) include(row,'review');
+        }
+        const table = node('table');
+        const header = node('tr');
+        for (const label of ['Provenienza','Percorsi unici','Lead ricevuti','Lead convertiti','Fascicoli diretti','Da collegare']) header.append(node('th',label));
+        const head = node('thead');head.append(header);table.append(head);
+        const tbody = node('tbody');
+        for (const entry of [...totals.values()].sort((a,b)=>a.label.localeCompare(b.label,'it'))) {
+          const line = node('tr');
+          for (const val of [entry.label,entry.unique.size,entry.leads.size,entry.converted.size,entry.direct.size,entry.review.size]) line.append(node('td',String(val)));
+          tbody.append(line);
+        }
+        table.append(tbody);sourceSummary.replaceChildren(table);
+      }
       if (format === 'donut') donut(get('progress-chart'),segments,scope,['funnel','monthly-leads'].includes(chosen) ? 'lead' : 'fascicoli',api);
       else tableOrBars(get('progress-chart'),segments,scope,api,format === 'bars');
       const audit = completeness.map(([label,,missing]) => [label,portfolio.filter(missing)]);

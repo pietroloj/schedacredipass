@@ -1205,7 +1205,7 @@ const dashboardGestionaleDati =
         const source = displaySource(lead);
         leadCounts[source] = (leadCounts[source] || 0) + 1;
         const practice = matched.linked.get(leadIndex);
-        leadItems.push({name:cleanText(lead.name,160) || 'Nome non disponibile', date:received?.toISOString() || null, source, originalSource:displaySource(lead,{raw:true}), sourceCategory:sourceCategory(source), consultantUid:cleanText(lead.consultantUid), practiceId:practice?.id||null, practiceConsultantUid:practice?reconciliation.owner(practice):null, practiceStarted:reconciliation.practiceStarted(practice), progress:practice ? practiceProgress(practice) : null, confirmedLink:Boolean(practice && reconciliation.confirmedPracticeId(lead) === practice.id), matchStatus:practice?'collegata':matched.ambiguousLeadIndices.has(leadIndex)?'da_verificare':'non_collegata'});
+        leadItems.push({leadId:lead.crmId || lead.leadId || null,name:cleanText(lead.name,160) || 'Nome non disponibile', date:received?.toISOString() || null, source, originalSource:displaySource(lead,{raw:true}), sourceCategory:sourceCategory(source), consultantUid:cleanText(lead.consultantUid), practiceId:practice?.id||null, practiceConsultantUid:practice?reconciliation.owner(practice):null, practiceStarted:reconciliation.practiceStarted(practice), progress:practice ? practiceProgress(practice) : null, confirmedLink:Boolean(practice && reconciliation.confirmedPracticeId(lead) === practice.id), matchStatus:practice?'collegata':matched.ambiguousLeadIndices.has(leadIndex)?'da_verificare':'non_collegata'});
         leadTotal++;
       }
       for(const practice of leadPeriodPractices){

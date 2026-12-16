@@ -92,15 +92,15 @@ exports.completeDashboardPracticeFields = onCall({region:'us-central1'}, async r
       patch.data_consulenza = consultationDate;
     }
     if (category) {
-      const {practiceAttribution} = require('./practice-progress');
-      if (practiceAttribution(data,new Map()).category !== 'unknown') {
-        throw new HttpsError('failed-precondition', 'La provenienza è già presente. Apri il fascicolo completo per modificarla.');
-      }
       if (category === 'direct' && data.crm_lead_id) {
         throw new HttpsError('failed-precondition', 'Questo fascicolo ha un lead CRM. Controlla prima il collegamento.');
       }
-      Object.assign(patch, {tipo_fonte_pratica:kinds[category], segnalatore_riferimento:category === 'direct' ? '' : label,
-        provenienza_aggiornata_il:timestamp});
+      const sourceName = /^santucci tik ?tok$/.test(require('./lead-reconciliation').norm(label)) ? 'Santucci TikTok' : label;
+      const provenienza = category === 'agency' ? {categoria:'agenzia_immobiliare',agenziaNome:sourceName}
+        : category === 'referrer' ? {categoria:'passaparola',segnalatoDa:sourceName}
+        : category === 'direct' ? {categoria:'diretto'} : {categoria:'altro',altroDettaglio:sourceName};
+      Object.assign(patch, {tipo_fonte_pratica:kinds[category], segnalatore_riferimento:category === 'direct' ? '' : sourceName,
+        provenienza, provenienza_aggiornata_il:timestamp});
     }
     patch.attivita_interne = admin.firestore.FieldValue.arrayUnion({
       tipo:'dati_dashboard', titolo:'Dati del fascicolo completati',
