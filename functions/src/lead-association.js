@@ -33,6 +33,9 @@ exports.findConsultationLead = onCall(options, async request => {
   const collection = db.collection('crm_leads_2026');
   const snapshots = profile.ruolo === 'admin' ? [await collection.get()]
     : await Promise.all([...leadOwners(profile, uid)].map(id => collection.where('owner_uid', '==', id).get()));
+  const linkedLeadIds = practiceId ? snapshots.flatMap(snapshot => snapshot.docs
+    .filter(doc => confirmedPracticeId(doc.data()) === practiceId)
+    .map(doc => doc.id)) : [];
   const matches = snapshots.flatMap(snapshot => snapshot.docs.flatMap(doc => {
     const lead = doc.data();
     const fields = identityMatches(lead, practice || {});
@@ -46,7 +49,7 @@ exports.findConsultationLead = onCall(options, async request => {
         fields, alreadyLinked: Boolean(practiceId && confirmedPracticeId(lead) === practiceId && practice.crm_lead_id === doc.id)}]
       : [];
   }));
-  return {matches: matches.sort((a, b) => b.fields.length - a.fields.length).slice(0,50)};
+  return {linkedLeadId:linkedLeadIds.length === 1 ? linkedLeadIds[0] : null, matches: matches.sort((a, b) => b.fields.length - a.fields.length).slice(0,50)};
 });
 
 exports.linkConsultationLead = onCall(options, async request => {

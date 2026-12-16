@@ -6068,7 +6068,14 @@ Cordiali saluti`
                     link.textContent = "Lead CRM associato · " + leadId;
                     link.hidden = false;
                 };
-                showCrmLead(accessSnap.data()?.crm_lead_id);
+                const storedLeadId = accessSnap.data()?.crm_lead_id;
+                showCrmLead(storedLeadId);
+                if (!storedLeadId) {
+                    functionsFirebase.httpsCallable("findConsultationLead")({practiceId:idCliente})
+                        .then(result => showCrmLead(result.data?.linkedLeadId))
+                        .catch(() => {});
+                }
+
                 const createLeadButton = document.getElementById("practice-create-lead");
                 const leadFeedback = document.getElementById("practice-create-lead-feedback");
                 const me = firebase.auth().currentUser;
