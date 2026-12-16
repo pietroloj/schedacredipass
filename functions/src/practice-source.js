@@ -1754,7 +1754,7 @@ const dashboardGestionaleDati =
         consultants,
 
         attentionPractices,
-        operationalMetrics: require('./dashboard-metrics').metrics(practices),
+        operationalMetrics: require('./dashboard-metrics').metrics(practices, practiceDisplayName),
       };
 
     }

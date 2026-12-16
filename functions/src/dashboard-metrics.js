@@ -4,7 +4,7 @@ const DAY_MS = 86400000;
 const romeDay = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Rome'});
 const calendarDay = time => Date.parse(romeDay.format(new Date(time)));
 
-function metrics(practices) {
+function metrics(practices, displayName = () => '') {
   const {normalizeState} = require('./practice-progress');
   const {consultationDay} = require('./dashboard-period');
   const intervals = {collection: [], review: [], bank: [], stipulation: []};
@@ -61,8 +61,10 @@ function metrics(practices) {
         const key = previous.state + ':' + entry.state;
         if (!seen.has(key)) {
           const duration = (calendarDay(entry.time) - calendarDay(previous.time)) / DAY_MS;
-          const values = transitions.get(key) || {from:previous.state, to:entry.state, durations:[]};
+          const values = transitions.get(key) || {from:previous.state, to:entry.state, durations:[], records:[]};
           values.durations.push(duration);
+          values.records.push({name:displayName(practice), start:romeDay.format(new Date(previous.time)),
+            end:romeDay.format(new Date(entry.time)), days:duration});
           transitions.set(key, values);
           const standard = tracked.find(([, from, to]) => from === previous.state && to === entry.state);
           if (standard) intervals[standard[0]].push(duration);
@@ -76,7 +78,7 @@ function metrics(practices) {
   return {
     reminders, datedConsultations, consultationsWithNextState,
     intervals:Object.fromEntries(Object.entries(intervals).map(([key, values]) => [key, average(values)])),
-    transitions:[...transitions.values()].map(({from, to, durations}) => ({from, to, ...average(durations)})),
+    transitions:[...transitions.values()].map(({from, to, durations, records}) => ({from, to, ...average(durations), records})),
   };
 }
 

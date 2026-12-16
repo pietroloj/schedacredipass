@@ -14,7 +14,7 @@ test('misura dalla consulenza al primo esito e conserva i passaggi consecutivi',
   ]);
   assert.equal(result.datedConsultations, 2);
   assert.deepEqual(result.transitions.find(t=>t.to==='non_interessato'),
-    {from:'consulenza',to:'non_interessato',days:1,count:1});
+    {from:'consulenza',to:'non_interessato',days:1,count:1,records:[{name:'',start:'2026-03-02',end:'2026-03-03',days:1}]});
   assert.deepEqual(result.transitions.find(t=>t.to==='caricato_banca'),
-    {from:'raccolta_documentale',to:'caricato_banca',days:6,count:2});
+    {from:'raccolta_documentale',to:'caricato_banca',days:6,count:2,records:Array(2).fill({name:'',start:'2026-03-03',end:'2026-03-09',days:6})});
 });

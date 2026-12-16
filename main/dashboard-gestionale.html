@@ -161,6 +161,13 @@ td strong{color:var(--navy)}
 .mini-btn.ai{background:var(--gold);color:#fff}
 .modal-empty{padding:35px;text-align:center;color:var(--muted);font-size:12px}
 
+.transition-tile{font:inherit;text-align:left;width:100%;cursor:pointer;color:inherit}
+.transition-tile:hover{border-color:#9bb2cb}
+.transition-tile:focus-visible{outline:2px solid #174d76;outline-offset:2px}
+#transitionDetails{border:1px solid var(--line);border-radius:14px;padding:24px;width:min(670px,calc(100% - 32px));color:var(--navy)}
+#transitionDetails::backdrop{background:#102d5c80}
+#transitionRecords{margin-bottom:18px}
+#transitionRecords li{margin:8px 0}
 </style>
 <script src="/main/js/practice-states.js"></script><script src="/main/js/management-report.js"></script><script src="/main/js/dashboard-date-filters.js"></script><script src="/main/js/practice-report-import-view.js"></script><link rel="stylesheet" href="/main/js/practice-progress.css"><script defer src="/main/js/practice-timeline-view.js"></script><script defer src="/main/js/practice-progress-view.js"></script></head>
 <body>
@@ -345,15 +352,14 @@ td strong{color:var(--navy)}
     </div>
 
     <div class="card">
-      <h2>Tempi dalla consulenza e tra gli stati</h2>
-      <p>Medie dei passaggi consecutivi documentati, una volta per pratica.</p>
-      <p id="transitionCoverage" role="status"></p>
-      <label for="transitionFrom">Stato di partenza</label>
-      <select id="transitionFrom"><option value="">Tutti gli stati</option></select>
-      <table>
-        <thead><tr><th>Da</th><th>A</th><th>Giorni medi</th><th>Pratiche</th></tr></thead>
-        <tbody id="transitionRows"></tbody>
-      </table>
+      <h2>Tempi medi pratica</h2>
+      <p>Calcolati solo sui passaggi con date disponibili.</p>
+      <div class="metric-list" id="transitionTiles"></div>
+      <dialog id="transitionDetails" aria-labelledby="transitionTitle">
+        <h2 id="transitionTitle"></h2>
+        <div id="transitionRecords"></div>
+        <form method="dialog"><button class="btn light">Chiudi</button></form>
+      </dialog>
     </div>
     <div class="card"><h2>Qualità operativa</h2><div class="metric-list"><div class="metric"><small>Reminder documentali attivi</small><strong id="qReminders">—</strong></div><div class="metric"><small>Pratiche ferme oltre 7 giorni</small><strong id="qStale">—</strong></div><div class="metric"><small>Documentazione incompleta</small><strong id="qIncomplete">—</strong></div><div class="metric"><small>Pratiche nel perimetro</small><strong id="qTotal">—</strong></div></div></div>
 
@@ -569,37 +575,54 @@ function stateSum(
 
 
 function renderTransitionTimes(metrics) {
-  const filter = document.getElementById('transitionFrom');
-  const body = document.getElementById('transitionRows');
+  const tiles = document.getElementById('transitionTiles');
+  const dialog = document.getElementById('transitionDetails');
+  const body = document.getElementById('transitionRecords');
+  const transitions = metrics.transitions || [];
+  const paths = [
+    {label:'Consulenza → stato successivo', items:transitions.filter(t => t.from === 'consulenza')},
+    {label:'Raccolta → verifica', items:transitions.filter(t => t.from === 'raccolta_documentale' && t.to === 'in_verifica')},
+    {label:'Verifica → caricamento banca', items:transitions.filter(t => t.from === 'in_verifica' && t.to === 'caricato_banca'),
+      details:transitions.filter(t => t.from === 'raccolta_documentale' && t.to === 'caricato_banca')},
+    {label:'Pre-stipula → stipula', items:transitions.filter(t => t.from === 'pre_stipula' && t.to === 'stipulato')},
+  ];
+  const days = value => value.toLocaleString('it-IT',{maximumFractionDigits:1})+' giorni';
+  const date = value => value.split('-').reverse().join('/');
   const title = state => state === 'consulenza' ? 'Consulenza' : humanState(state);
-  const items = (metrics.transitions || []).slice().sort((a,b) =>
-    Number(b.from === 'consulenza') - Number(a.from === 'consulenza')
-    || title(a.from).localeCompare(title(b.from), 'it') || b.count - a.count);
-  const previous = filter.value;
-  filter.replaceChildren(new Option('Tutti gli stati', ''),
-    ...[...new Set(items.map(item => item.from))].map(state => new Option(title(state), state)));
-  filter.value = [...filter.options].some(option => option.value === previous) ? previous : '';
-  document.getElementById('transitionCoverage').textContent =
-    metrics.datedConsultations === undefined ? 'Dati dei passaggi non disponibili.' :
-      metrics.consultationsWithNextState + ' su ' + metrics.datedConsultations
-        + ' consulenze con data hanno uno stato successivo documentato.';
-  const render = () => {
-    body.replaceChildren();
-    for (const item of items.filter(item => !filter.value || item.from === filter.value)) {
-      const row = body.insertRow();
-      for (const value of [title(item.from), title(item.to),
-        item.days.toLocaleString('it-IT', {maximumFractionDigits:1}), item.count]) {
-        row.insertCell().textContent = value;
+  tiles.replaceChildren();
+  for (const {label, items, details = []} of paths) {
+    const count = items.reduce((total,t) => total + t.count,0);
+    const average = count && items.reduce((total,t) => total + t.days*t.count,0)/count;
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'metric transition-tile';
+    tile.setAttribute('aria-haspopup','dialog');
+    const heading = document.createElement('small');
+    heading.textContent = label;
+    const value = document.createElement('strong');
+    value.textContent = count ? days(average) : 'Dati insufficienti';
+    tile.append(heading,value);
+    tile.onclick = () => {
+      document.getElementById('transitionTitle').textContent = label;
+      body.replaceChildren();
+      for (const transition of [...items,...details]) {
+        const heading = document.createElement('h3');
+        heading.textContent = title(transition.from)+' → '+title(transition.to)+' · '+days(transition.days)+' · '+transition.count+(transition.count === 1 ? ' pratica' : ' pratiche');
+        body.append(heading);
+        if (!transition.records?.length) continue;
+        const list = document.createElement('ul');
+        for (const record of transition.records) {
+          const item = document.createElement('li');
+          item.textContent = (record.name || 'Nominativo non disponibile')+' · '+date(record.start)+' → '+date(record.end)+' · '+days(record.days);
+          list.append(item);
+        }
+        body.append(list);
       }
-    }
-    if (!body.rows.length) {
-      const cell = body.insertRow().insertCell();
-      cell.colSpan = 4;
-      cell.textContent = 'Nessun passaggio con entrambe le date nel periodo selezionato.';
-    }
-  };
-  filter.onchange = render;
-  render();
+      if (!body.children.length) body.textContent = 'Nessun passaggio con entrambe le date nel periodo selezionato.';
+      dialog.showModal();
+    };
+    tiles.append(tile);
+  }
 }
 
 function humanState(value) {

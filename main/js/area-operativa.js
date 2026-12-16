@@ -51,10 +51,10 @@ function renderHome(){
      .map(t=>({...t,key:taskKey(t),practiceId:t.p.id,client:name(t.p),state:label(t.p.stato_pratica)}));
    const authorizedIds=new Set(practices.map(p=>p.id));
    $('taskRows').innerHTML=visible.filter(t=>authorizedIds.has(t.practiceId)).map(t=>`<div class="task">
-     <div><h3>${escape(t.title)}</h3><p><strong>${escape(t.client)}</strong><br>${escape(t.description)}</p>
+     <div class="task-icon" aria-hidden="true">▤</div><div><h3>${escape(t.title)}</h3><p><strong>${escape(t.client)}</strong><br>${escape(t.description)}</p>
      <span class="pill amber">${escape(t.tag==='stale'?'Oltre 7 giorni':t.tag)}</span></div>
-     <div class="task-actions"><a class="btn" href="${escape(dashboard(t.practiceId, String(t.target||'').split('#')[1]))}">Apri pratica</a>
-     <button type="button" class="btn" data-task-key="${escape(t.key)}">${archived?'Riapri':'Segna svolta'}</button></div>
+     <div class="task-actions"><a class="btn" href="${escape(dashboard(t.practiceId, String(t.target||'').split('#')[1]))}">Apri pratica →</a>
+     <button type="button" class="btn done-action" data-task-key="${escape(t.key)}">${archived?'Riapri':'Segna svolta'}</button></div>
      </div>`).join('')||'<p class="empty">Nessuna attività per questo filtro.</p>';
  }
  $('taskRows').onclick=event=>{
