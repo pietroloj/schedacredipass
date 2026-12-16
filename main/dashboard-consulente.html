@@ -6044,6 +6044,29 @@ Cordiali saluti`
         return String(id || '').replace(/[_-]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
     }
 
+    function showCrmLead(leadId) {
+        const link = document.getElementById("practice-open-lead");
+        if (!leadId || !link) return;
+        link.href = "crm-lead-2026.html?leadId=" + encodeURIComponent(leadId);
+        link.textContent = "Apri lead CRM associato · " + leadId;
+        link.hidden = false;
+    }
+
+    if (idCliente) firebase.auth().onAuthStateChanged(async user => {
+        if (!user) return;
+        try {
+            const snapshot = await db.collection("pratiche_mutuo").doc(idCliente).get();
+            const leadId = snapshot.data()?.crm_lead_id;
+            if (leadId) showCrmLead(leadId);
+            else if (snapshot.exists) {
+                const result = await functionsFirebase.httpsCallable("findConsultationLead")({practiceId:idCliente, linkedOnly:true});
+                showCrmLead(result.data?.linkedLeadId);
+            }
+        } catch (error) {
+            console.warn("Collegamento CRM del fascicolo non disponibile",error.code);
+        }
+    });
+
     window.onload = async () => {
         try {
             sessioneConsulente =
@@ -6059,21 +6082,6 @@ Cordiali saluti`
                     alert("Pratica non trovata.");
                     window.location.replace("ricerca-clienti.html");
                     return;
-                }
-
-                const showCrmLead = leadId => {
-                    if (!leadId) return;
-                    const link = document.getElementById("practice-open-lead");
-                    link.href = "crm-lead-2026.html?leadId=" + encodeURIComponent(leadId);
-                    link.textContent = "Lead CRM associato · " + leadId;
-                    link.hidden = false;
-                };
-                const storedLeadId = accessSnap.data()?.crm_lead_id;
-                showCrmLead(storedLeadId);
-                if (!storedLeadId) {
-                    functionsFirebase.httpsCallable("findConsultationLead")({practiceId:idCliente})
-                        .then(result => showCrmLead(result.data?.linkedLeadId))
-                        .catch(() => {});
                 }
 
                 const createLeadButton = document.getElementById("practice-create-lead");

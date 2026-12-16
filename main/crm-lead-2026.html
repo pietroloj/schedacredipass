@@ -355,7 +355,7 @@ async function verifyFascicoloAccess(lead){
    button.disabled=true;
    try{
     const reply=await firebase.app().functions('us-central1').httpsCallable('createConsultationFromLead')({leadId:lead.id});
-    location.href='scheda-pratica.html?id='+encodeURIComponent(reply.data.practiceId);
+    location.href='dashboard-consulente.html?clienteId='+encodeURIComponent(reply.data.practiceId);
    }catch(error){feedback.textContent=error.message||'Scheda non creata.';button.disabled=false;}
   };
   container.append(button,feedback);
@@ -758,7 +758,9 @@ async function loadLeads(initial=true){
  $('import-open').hidden=!['consulente','responsabile','segreteria'].includes(profile.ruolo);
  $('import-recall-option').hidden=profile.permessi?.gestisce_reminder===false;
  $('import-recalls').checked=false;
- editPermissions={create:profile.permessi?.crea_pratiche!==false,note:profile.permessi?.modifica_timeline!==false,confirm:['responsabile','segreteria'].includes(profile.ruolo),state:profile.permessi?.cambia_stato!==false,recall:profile.permessi?.gestisce_reminder!==false};
+ editPermissions={create:profile.ruolo==='segreteria'
+   ? profile.permessi?.cambia_stato!==false
+   : profile.ruolo==='admin'||(['responsabile','consulente','collaboratore'].includes(profile.ruolo)&&profile.permessi?.crea_pratiche!==false),note:profile.permessi?.modifica_timeline!==false,confirm:['responsabile','segreteria'].includes(profile.ruolo),state:profile.permessi?.cambia_stato!==false,recall:profile.permessi?.gestisce_reminder!==false};
  const ids=leadOwnerIds(user,profile);
  setManualLeadPeople(db,ids,user,profile);
  const docs=await readScopedLeads(db,ids);

@@ -33,9 +33,12 @@ exports.findConsultationLead = onCall(options, async request => {
   const collection = db.collection('crm_leads_2026');
   const snapshots = profile.ruolo === 'admin' ? [await collection.get()]
     : await Promise.all([...leadOwners(profile, uid)].map(id => collection.where('owner_uid', '==', id).get()));
-  const linkedLeadIds = practiceId ? snapshots.flatMap(snapshot => snapshot.docs
-    .filter(doc => confirmedPracticeId(doc.data()) === practiceId)
-    .map(doc => doc.id)) : [];
+  const scopedLeads = snapshots.flatMap(snapshot => snapshot.docs);
+  const linkedLeadIds = practiceId ? scopedLeads
+    .filter(doc => confirmedPracticeId(doc.data()) === practiceId
+      || doc.id === practice.crm_lead_id && !doc.data().practiceReview && !doc.data().practiceLink?.id)
+    .map(doc => doc.id) : [];
+  if (request.data?.linkedOnly) return {linkedLeadId:linkedLeadIds.length === 1 ? linkedLeadIds[0] : null};
   const matches = snapshots.flatMap(snapshot => snapshot.docs.flatMap(doc => {
     const lead = doc.data();
     const fields = identityMatches(lead, practice || {});
@@ -181,7 +184,8 @@ exports.createLeadFromConsultation = onCall(options, async request => {
 exports.createConsultationFromLead = onCall(options, async request => {
   const {leadId} = request.data || {};
   if (!validId(leadId)) throw new HttpsError('invalid-argument', 'Lead non valido.');
-  const profile = await staff(request, 'crea_pratiche');
+  const profile = await staff(request);
+  await staff(request, profile.ruolo === 'segreteria' ? 'cambia_stato' : 'crea_pratiche');
   const uid = request.auth.uid;
   const leadRef = db.collection('crm_leads_2026').doc(leadId);
   const practices = db.collection('pratiche_mutuo');
@@ -198,7 +202,8 @@ exports.createConsultationFromLead = onCall(options, async request => {
     const claims = await tx.get(practices.where('crm_lead_id', '==', leadId));
     if (knownId && claims.docs.every(doc => doc.id === knownId)) {
       const known = await tx.get(practices.doc(knownId));
-      if (known.exists && owner(known.data()) === ownerUid && (!known.data().crm_lead_id || known.data().crm_lead_id === leadId)) {
+      if (known.exists && (profile.ruolo === 'admin' || leadOwners(profile, uid).has(owner(known.data())))
+        && (!known.data().crm_lead_id || known.data().crm_lead_id === leadId)) {
         if (!known.data().crm_lead_id) tx.update(known.ref,{crm_lead_id:leadId});
         return {practiceId:knownId,created:false};
       }
@@ -206,13 +211,15 @@ exports.createConsultationFromLead = onCall(options, async request => {
     if (lead.practiceLink?.id || lead.practiceReview || claims.size > 1) {
       throw new HttpsError('failed-precondition', 'Verifica il collegamento esistente prima di creare una scheda.');
     }
-    const sameOwner = await tx.get(practices.where('consulente_uid', '==', ownerUid));
-    const duplicates = sameOwner.docs.filter(doc => identityMatches(lead,doc.data()).length);
-    if (!claims.size && duplicates.length) {
-      throw new HttpsError('failed-precondition', 'Esiste un fascicolo candidato. Aprilo dall’archivio e associa il lead esistente.');
+    if (!claims.size) {
+      const owners = new Set([ownerUid,...leadOwners(profile, uid)]);
+      const candidates = await Promise.all([...owners].map(id => tx.get(practices.where('consulente_uid', '==', id))));
+      if (candidates.some(snapshot => snapshot.docs.some(doc => identityMatches(lead,doc.data()).length))) {
+        throw new HttpsError('failed-precondition', 'Esiste un fascicolo candidato. Aprilo dall’archivio e associa il lead esistente.');
+      }
     }
     const existing = claims.docs[0];
-    if (existing && owner(existing.data()) !== ownerUid) {
+    if (existing && profile.ruolo !== 'admin' && !leadOwners(profile, uid).has(owner(existing.data()))) {
       throw new HttpsError('failed-precondition', 'Il lead risulta già associato a un fascicolo da verificare.');
     }
     const ref = existing?.ref || newRef;

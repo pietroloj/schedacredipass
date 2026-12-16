@@ -219,3 +219,63 @@ test('export Mutui prevale nel suo periodo, conta gli ID una volta e mantiene le
     for (const key of ['matched','overlap','prior']) delete records.pratiche_mutuo[key];
   }
 });
+
+test('la Segreteria crea una sola scheda nel proprio perimetro e la riapre per ID', async () => {
+  const file = require.resolve('../functions/src/lead-association');
+  const handlers = {};
+  const lead = {owner_uid:'owner',name:'Cliente Dimostrativo'};
+  const data = new Map();
+  let nextId = 0;
+  let creates = 0;
+  const ref = (collection,id) => ({collection,id});
+  const get = target => {
+    if (target.field) {
+      const pairs = target.collection === 'pratiche_mutuo' ? [...data] : [['lead',lead]];
+      const docs = pairs.filter(([,value])=>value[target.field]===target.value)
+        .map(([id,value])=>({id,ref:ref(target.collection,id),exists:true,data:()=>value}));
+      return {docs,size:docs.length};
+    }
+    const value = target.collection === 'pratiche_mutuo' ? data.get(target.id) : lead;
+    return {id:target.id,ref:target,exists:Boolean(value),data:()=>value};
+  };
+  const db = {
+    collection: collection => ({
+      doc: id => ref(collection,id || 'practice-'+ ++nextId),
+      where: (field,_,value) => ({collection,field,value,get:async()=>get({collection,field,value})}),
+    }),
+    runTransaction: handler => handler({
+      get: async target => get(target),
+      create: (target,value) => {creates++;data.set(target.id,value);},
+      update: (target,patch) => Object.assign(get(target).data(),patch),
+    }),
+  };
+  class HttpsError extends Error {
+    constructor(code,message) {super(message);this.code=code;}
+  }
+  vm.runInNewContext(fs.readFileSync(file,'utf8'),{
+    exports:handlers, require:name => {
+      if (name==='firebase-functions/v2/https') return {onCall:(_,handler)=>handler,HttpsError};
+      if (name==='firebase-admin') return {firestore:Object.assign(()=>db,{FieldValue:{serverTimestamp:()=>0}})};
+      if (name==='./operational-security') return {
+        staff:async (_,permission)=>{
+          assert.ok(!permission||permission==='cambia_stato');
+          return {ruolo:'segreteria',collaboratori_visibili:['owner']};
+        },
+        access:async (_,id)=>get(ref('pratiche_mutuo',id)),
+      };
+      return localRequire(name);
+    },
+  });
+  const auth={uid:'segreteria'}, request={auth,data:{leadId:'lead'}};
+  const first=await handlers.createConsultationFromLead(request);
+  const reopened=await handlers.createConsultationFromLead(request);
+  assert.equal(first.created,true);
+  assert.equal(reopened.created,false);
+  assert.equal(first.practiceId,reopened.practiceId);
+  assert.equal(creates,1);
+  assert.equal(data.get(first.practiceId).crm_lead_id,'lead');
+  assert.equal((await handlers.findConsultationLead({auth,data:{practiceId:first.practiceId,linkedOnly:true}})).linkedLeadId,'lead');
+  lead.owner_uid='outside';
+  await assert.rejects(handlers.createConsultationFromLead(request),{code:'permission-denied'});
+  assert.equal(creates,1);
+});
